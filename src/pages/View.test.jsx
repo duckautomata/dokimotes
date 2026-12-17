@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, it, expect } from "vitest";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import View from "./View";
@@ -51,6 +51,30 @@ describe("View", () => {
         // There should be one main image (no switcher for a standalone emote)
         const images = screen.getAllByRole("img");
         expect(images).toHaveLength(1);
+    });
+
+    it("lists the details in a table, leaving out the ones the emote has no value for", () => {
+        render(
+            <MemoryRouter initialEntries={["/view/test-emote-1"]}>
+                <Routes>
+                    <Route path="/view/:emote_id" element={<View data={[{ ...mockData[0], credit: "" }]} />} />
+                </Routes>
+            </MemoryRouter>,
+        );
+
+        const details = within(screen.getByRole("region", { name: "Details" }));
+        const labels = details.getAllByRole("term").map((term) => term.textContent);
+        const values = details.getAllByRole("definition").map((definition) => definition.textContent);
+        expect(labels.map((label, i) => [label, values[i]])).toEqual([
+            ["Type", "Animated"],
+            ["Source", "Official"],
+            ["Tags", "CoolTest"],
+            ["Original format", "WEBP"],
+            // Looked up after the page shows
+            ["Dimensions", "–"],
+            ["Size", "–"],
+        ]);
+        expect(details.getByRole("link", { name: "Suggest Edit" })).toHaveAttribute("href", "/edit/test-emote-1");
     });
 
     it("renders the non-commercial use notice", () => {

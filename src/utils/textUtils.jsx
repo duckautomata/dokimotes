@@ -1,3 +1,5 @@
+import Link from "@mui/material/Link";
+
 /**
  * Renders text, converting URLs into clickable external links.
  *
@@ -16,16 +18,16 @@ export function renderTextWithLinks(text) {
         if (urlRegex.test(part)) {
             const href = part.startsWith("www.") ? `https://${part}` : part;
             return (
-                <a
+                <Link
                     key={index}
                     href={href}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-link"
+                    underline="hover"
                     onClick={(e) => e.stopPropagation()} // Prevent triggering parent click handlers
                 >
                     {part}
-                </a>
+                </Link>
             );
         }
         return part;

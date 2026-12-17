@@ -1,16 +1,30 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import TurnstileWidget from "../components/TurnstileWidget";
-import ImageDropZone from "../components/ImageDropZone";
-import UnsavedChangesGuard from "../components/UnsavedChangesGuard";
+import { useParams } from "react-router-dom";
+import Alert from "@mui/material/Alert";
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import Divider from "@mui/material/Divider";
+import Stack from "@mui/material/Stack";
+import ToggleButton from "@mui/material/ToggleButton";
+import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
+import Typography from "@mui/material/Typography";
+import ChoiceInput from "../components/ChoiceInput";
 import ConfirmSubmitModal from "../components/ConfirmSubmitModal";
+import EmoteUploadRow from "../components/EmoteUploadRow";
+import ImageDropZone from "../components/ImageDropZone";
+import Page, { Loading } from "../components/Page";
+import SelectInput from "../components/SelectInput";
+import SuggestionSent from "../components/SuggestionSent";
+import TextInput from "../components/TextInput";
+import TurnstileWidget from "../components/TurnstileWidget";
+import UnsavedChangesGuard from "../components/UnsavedChangesGuard";
 import { fetchPublicConfig, uploadImage, submitSuggestion, validateImageFile } from "../utils/contentApi";
 import { saveSuggestionId } from "../utils/suggestionIds";
 import { getVariants } from "../utils/variants";
 import { nameFromFileName, hasVariantCycle, hasDuplicateNames, capitalize } from "../utils/variantSuggestions";
 import { LOG_ERROR } from "../utils/debug";
 import { cdn } from "../config";
-import "./SuggestionForms.css";
+import { checkerboard } from "../theme";
 
 /**
  * @typedef {import("../store/types").EmoteData} EmoteData
@@ -55,6 +69,76 @@ const seedMember = (emote) => ({
     variantOf: emote.variant_of ?? "",
     replacement: null,
 });
+
+/** A heading over a part of the form that isn't a single field, with an optional line under it. */
+function FieldHeading({ children, hint }) {
+    return (
+        <Box sx={{ mb: 1 }}>
+            <Typography component="h2" variant="subtitle1" sx={{ fontWeight: 500 }}>
+                {children}
+            </Typography>
+            {hint && (
+                <Typography variant="body2" sx={{ color: "text.secondary" }}>
+                    {hint}
+                </Typography>
+            )}
+        </Box>
+    );
+}
+
+/** The emote's picture as it is on the site now. */
+function CurrentImage({ emote, sx }) {
+    return (
+        <Box
+            component="img"
+            src={`${cdn}/${emote.image_id}_p.webp`}
+            alt={`Current ${emote.name}`}
+            sx={[
+                checkerboard(),
+                { display: "block", width: "100%", aspectRatio: "1", objectFit: "contain", borderRadius: 1, ...sx },
+            ]}
+        />
+    );
+}
+
+/** Picks which emote of the set the fields below it edit. */
+function MemberButton({ member, name, isMain, isChanged, selected, onSelect }) {
+    return (
+        <ToggleButton
+            value={member.emote_id}
+            selected={selected}
+            color="primary"
+            size="small"
+            onChange={onSelect}
+            sx={{ gap: 1, pl: 0.75, pr: 1.5, maxWidth: 240 }}
+        >
+            <Box
+                component="img"
+                src={`${cdn}/${member.image_id}_t.webp`}
+                alt=""
+                loading="lazy"
+                sx={{ width: 28, height: 28, flexShrink: 0, objectFit: "contain" }}
+            />
+            <Typography component="span" variant="body2" noWrap>
+                {name}
+            </Typography>
+            {isMain && (
+                <Typography component="span" variant="body2" sx={{ color: "text.secondary" }}>
+                    (main)
+                </Typography>
+            )}
+            {isChanged && (
+                <Box
+                    component="span"
+                    role="img"
+                    aria-label="edited"
+                    title="Edited"
+                    sx={{ width: 8, height: 8, flexShrink: 0, borderRadius: "50%", bgcolor: "primary.main" }}
+                />
+            )}
+        </ToggleButton>
+    );
+}
 
 /**
  * @param {Object} props
@@ -218,20 +302,19 @@ export default function EditEmote({ data }) {
 
     if (!emote) {
         return (
-            <div className="suggestion-page">
-                <Link to="/" className="suggestion-back">
-                    <span className="back-arrow">←</span> Back to Gallery
-                </Link>
-                <div className="suggestion-card glass-panel">
-                    <h1 className="suggestion-title">Emote not found</h1>
-                    <p className="suggestion-subtitle">
+            <Page
+                back={{ to: "/", label: "Back to Gallery" }}
+                title="Emote not found"
+                description={
+                    <>
                         No emote was found with id <code>{emote_id}</code>.
-                    </p>
-                </div>
-            </div>
+                    </>
+                }
+            />
         );
     }
 
+    const back = { to: `/view/${emote.emote_id}`, label: "Back to Emote" };
     const activeMember = setMembers.find((m) => m.emote_id === activeId) ?? emote;
     const activeState = memberState[activeMember.emote_id];
     const changedMemberIds = setMembers.map((m) => m.emote_id).filter(isMemberChanged);
@@ -418,63 +501,24 @@ export default function EditEmote({ data }) {
 
     if (cfgError) {
         return (
-            <div className="suggestion-page">
-                <Link to={`/view/${emote.emote_id}`} className="suggestion-back">
-                    <span className="back-arrow">←</span> Back to Emote
-                </Link>
-                <div className="suggestion-card glass-panel">
-                    <div className="suggestion-status error">Failed to load suggestion config: {cfgError}</div>
-                </div>
-            </div>
+            <Page back={back}>
+                <Alert severity="error">Failed to load suggestion config: {cfgError}</Alert>
+            </Page>
         );
     }
 
-    if (!cfg || !activeState) {
-        return (
-            <div className="suggestion-page">
-                <div className="suggestion-loading">Loading suggestion form…</div>
-            </div>
-        );
-    }
+    if (!cfg || !activeState) return <Loading>Loading suggestion form…</Loading>;
 
-    if (success) {
-        return (
-            <div className="suggestion-page">
-                <Link to={`/view/${emote.emote_id}`} className="suggestion-back">
-                    <span className="back-arrow">←</span> Back to Emote
-                </Link>
-                <div className="suggestion-card glass-panel">
-                    <h1 className="suggestion-title">Thanks!</h1>
-                    <p className="suggestion-subtitle">
-                        Your {mode === "delete" ? "deletion" : "edit"} suggestion has been submitted for review.
-                        Reference ID: <code>{success.id}</code> (saved on this device, you can track it under My
-                        Suggestions).
-                    </p>
-                    <div className="suggestion-actions">
-                        <Link to="/my-suggestions" className="suggestion-submit-btn" style={{ textDecoration: "none" }}>
-                            View Status
-                        </Link>
-                        <Link
-                            to={`/view/${emote.emote_id}`}
-                            className="suggestion-secondary-btn"
-                            style={{ textDecoration: "none" }}
-                        >
-                            Back to Emote
-                        </Link>
-                    </div>
-                </div>
-            </div>
-        );
-    }
+    if (success) return <SuggestionSent id={success.id} back={back} />;
 
     const maxMb = (cfg.max_image_bytes / (1024 * 1024)).toFixed(0);
     // An older server reports a single cap; a newer one gives video its own, larger one.
     const maxVideoMb = ((cfg.max_video_bytes ?? cfg.max_image_bytes) / (1024 * 1024)).toFixed(0);
     const sizeHint =
-        maxVideoMb === maxMb ? `up to ${maxMb} MB` : `images up to ${maxMb} MB · videos up to ${maxVideoMb} MB`;
+        maxVideoMb === maxMb ? `Up to ${maxMb} MB` : `Images up to ${maxMb} MB, videos up to ${maxVideoMb} MB`;
     const acceptList = (cfg.supported_formats ?? []).map((f) => `.${f}`).join(",");
-    const currentImageUrl = `${cdn}/${activeMember.image_id}_p.webp`;
     const memberIds = new Set(setMembers.map((m) => m.emote_id));
+    const otherMembers = setMembers.filter((m) => m.emote_id !== activeMember.emote_id);
     const otherEmotes = data
         .filter((e) => !memberIds.has(e.emote_id))
         .slice()
@@ -511,7 +555,11 @@ export default function EditEmote({ data }) {
     }
 
     return (
-        <div className="suggestion-page">
+        <Page
+            back={back}
+            title={`Suggest a Change to ${emote.name}`}
+            description="An admin reviews every suggestion before anything changes on the site."
+        >
             <UnsavedChangesGuard when={isDirty} />
             <ConfirmSubmitModal
                 open={confirmOpen}
@@ -534,439 +582,281 @@ export default function EditEmote({ data }) {
                 onConfirm={performSubmit}
                 onCancel={() => setConfirmOpen(false)}
             />
-            <Link to={`/view/${emote.emote_id}`} className="suggestion-back">
-                <span className="back-arrow">←</span> Back to Emote
-            </Link>
-            <div className="suggestion-card glass-panel">
-                <h1 className="suggestion-title">Suggest a Change</h1>
-                <p className="suggestion-subtitle">
-                    Editing <strong>{emote.name}</strong>
-                    {setMembers.length > 1 && <> and its variant set ({setMembers.length} emotes)</>}. An admin will
-                    review before any changes go live.
-                </p>
 
-                <div className="suggestion-mode-tabs" role="tablist">
-                    <button
-                        type="button"
-                        role="tab"
-                        className={`suggestion-mode-tab ${mode === "edit" ? "active" : ""}`}
-                        aria-selected={mode === "edit"}
-                        onClick={() => handleModeChange("edit")}
-                    >
-                        Edit
-                    </button>
-                    <button
-                        type="button"
-                        role="tab"
-                        className={`suggestion-mode-tab ${mode === "delete" ? "active" : ""}`}
-                        aria-selected={mode === "delete"}
-                        onClick={() => handleModeChange("delete")}
-                    >
-                        Delete
-                    </button>
-                </div>
+            <ToggleButtonGroup
+                exclusive
+                size="small"
+                color="primary"
+                value={mode}
+                onChange={(_event, next) => next && handleModeChange(next)}
+                aria-label="Kind of change"
+                sx={{ mb: 3 }}
+            >
+                <ToggleButton value="edit" sx={{ px: 2 }}>
+                    Edit
+                </ToggleButton>
+                <ToggleButton value="delete" sx={{ px: 2 }}>
+                    Delete
+                </ToggleButton>
+            </ToggleButtonGroup>
 
-                <form className="suggestion-form" onSubmit={handleSubmit}>
-                    {mode === "edit" ? (
-                        <>
-                            {setMembers.length > 1 && (
-                                <div className="suggestion-field">
-                                    <span className="suggestion-field-label">
-                                        Emote in this set{" "}
-                                        <span className="suggestion-field-hint">
-                                            edit any of them. One suggestion covers the whole set
-                                        </span>
-                                    </span>
-                                    <div className="suggestion-member-tabs" role="tablist">
-                                        {setMembers.map((member, index) => {
-                                            const isActive = member.emote_id === activeMember.emote_id;
-                                            return (
-                                                <button
-                                                    key={member.emote_id}
-                                                    type="button"
-                                                    role="tab"
-                                                    aria-selected={isActive}
-                                                    className={`suggestion-member-tab ${isActive ? "active" : ""}`}
-                                                    onClick={() => setActiveId(member.emote_id)}
-                                                >
-                                                    <img
-                                                        src={`${cdn}/${member.image_id}_t.webp`}
-                                                        alt=""
-                                                        loading="lazy"
-                                                    />
-                                                    <span className="suggestion-member-tab-name">
-                                                        {memberState[member.emote_id]?.name || member.name}
-                                                    </span>
-                                                    {index === 0 && (
-                                                        <span className="suggestion-member-tab-role">main</span>
-                                                    )}
-                                                    {isMemberChanged(member.emote_id) && (
-                                                        <span
-                                                            className="suggestion-member-tab-dot"
-                                                            title="Has unsaved changes"
-                                                        />
-                                                    )}
-                                                </button>
-                                            );
-                                        })}
-                                    </div>
-                                </div>
-                            )}
-
-                            <div className="suggestion-field">
-                                <label className="suggestion-field-label" htmlFor="edit-name">
-                                    Name <span className="suggestion-field-required">*</span>
-                                </label>
-                                <input
-                                    id="edit-name"
-                                    className="suggestion-input"
-                                    type="text"
-                                    value={activeState.name}
-                                    onChange={(e) => updateActive({ name: e.target.value })}
-                                    required
-                                    maxLength={100}
-                                />
-                            </div>
-
-                            <div className="suggestion-field">
-                                <label className="suggestion-field-label" htmlFor="edit-artist">
-                                    Artist
-                                </label>
-                                <input
-                                    id="edit-artist"
-                                    className="suggestion-input"
-                                    type="text"
-                                    value={activeState.artist}
-                                    onChange={(e) => updateActive({ artist: e.target.value })}
-                                    maxLength={200}
-                                />
-                            </div>
-
-                            <div className="suggestion-field">
-                                <label className="suggestion-field-label" htmlFor="edit-credit">
-                                    Credit
-                                </label>
-                                <input
-                                    id="edit-credit"
-                                    className="suggestion-input"
-                                    type="text"
-                                    value={activeState.credit}
-                                    onChange={(e) => updateActive({ credit: e.target.value })}
-                                    maxLength={500}
-                                />
-                            </div>
-
-                            <div className="suggestion-field">
-                                <span className="suggestion-field-label">Type</span>
-                                <div className="suggestion-radio-group">
-                                    {["static", "animated"].map((opt) => (
-                                        <label
-                                            key={opt}
-                                            className={`suggestion-radio-option ${
-                                                activeState.type === opt ? "checked" : ""
-                                            }`}
-                                        >
-                                            <input
-                                                type="radio"
-                                                name="edit-type"
-                                                value={opt}
-                                                checked={activeState.type === opt}
-                                                onChange={() => updateActive({ type: opt })}
-                                            />
-                                            {opt.charAt(0).toUpperCase() + opt.slice(1)}
-                                        </label>
-                                    ))}
-                                </div>
-                            </div>
-
-                            <div className="suggestion-field">
-                                <span className="suggestion-field-label">Source</span>
-                                <div className="suggestion-radio-group">
-                                    {["official", "fan-made"].map((opt) => (
-                                        <label
-                                            key={opt}
-                                            className={`suggestion-radio-option ${
-                                                activeState.source === opt ? "checked" : ""
-                                            }`}
-                                        >
-                                            <input
-                                                type="radio"
-                                                name="edit-source"
-                                                value={opt}
-                                                checked={activeState.source === opt}
-                                                onChange={() => updateActive({ source: opt })}
-                                            />
-                                            {opt.charAt(0).toUpperCase() + opt.slice(1)}
-                                        </label>
-                                    ))}
-                                </div>
-                            </div>
-
-                            <div className="suggestion-field">
-                                <label className="suggestion-field-label" htmlFor="edit-tags">
-                                    Tags <span className="suggestion-field-hint">(comma separated)</span>
-                                </label>
-                                <input
-                                    id="edit-tags"
-                                    className="suggestion-input"
-                                    type="text"
-                                    value={activeState.tagsText}
-                                    onChange={(e) => updateActive({ tagsText: e.target.value })}
-                                />
-                            </div>
-
-                            <div className="suggestion-field">
-                                <label className="suggestion-field-label" htmlFor="edit-variant-of">
-                                    Variant of{" "}
-                                    <span className="suggestion-field-hint">
-                                        which emote this one is a variant of, if any
-                                    </span>
-                                </label>
-                                <select
-                                    id="edit-variant-of"
-                                    className="suggestion-select"
-                                    value={activeState.variantOf}
-                                    onChange={(e) => updateActive({ variantOf: e.target.value })}
-                                    disabled={!!busy}
+            <Stack component="form" spacing={3} onSubmit={handleSubmit}>
+                {mode === "edit" ? (
+                    <>
+                        {setMembers.length > 1 && (
+                            <div>
+                                <FieldHeading hint="One suggestion can cover every emote in the set.">
+                                    Emote to edit
+                                </FieldHeading>
+                                <Box
+                                    role="group"
+                                    aria-label="Emote to edit"
+                                    sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}
                                 >
-                                    <option value="">-None (a main emote)-</option>
-                                    {danglingParent && (
-                                        <option value={danglingParent}>{danglingParent} (unknown emote)</option>
-                                    )}
-                                    {setMembers.filter((m) => m.emote_id !== activeMember.emote_id).length > 0 && (
-                                        <optgroup label="This set">
-                                            {setMembers
-                                                .filter((m) => m.emote_id !== activeMember.emote_id)
-                                                .map((m) => (
-                                                    <option key={m.emote_id} value={m.emote_id}>
-                                                        {m.name}
-                                                    </option>
-                                                ))}
-                                        </optgroup>
-                                    )}
-                                    <optgroup label="All other emotes">
-                                        {otherEmotes.map((e) => (
-                                            <option key={e.emote_id} value={e.emote_id}>
-                                                {e.name}
-                                            </option>
-                                        ))}
-                                    </optgroup>
-                                </select>
-                            </div>
-
-                            <div className="suggestion-image-section">
-                                <span className="suggestion-field-label">
-                                    Image
-                                    <span className="suggestion-field-hint"> Replacement is optional · {sizeHint}</span>
-                                </span>
-                                <div className="suggestion-image-pair">
-                                    <div className="suggestion-image-pair-item">
-                                        <span className="suggestion-image-caption">Current</span>
-                                        <div className="suggestion-image-display">
-                                            <img src={currentImageUrl} alt={`Current ${activeMember.name}`} />
-                                        </div>
-                                    </div>
-                                    <div className="suggestion-image-pair-item">
-                                        <span className="suggestion-image-caption">
-                                            {activeReplacement ? "Replacement" : "Drop replacement"}
-                                        </span>
-                                        <ImageDropZone
-                                            accept={acceptList}
-                                            onSelect={(file) => queueFile(file, activeMember.emote_id)}
-                                            previewSrc={replacementPreview}
-                                            overlay={replacementOverlay}
-                                            onClear={handleClearReplacement}
-                                            clearable={!!activeReplacement}
-                                            placeholder="Drop image or click"
-                                            hint="Auto-uploads on drop"
-                                            disabled={busy === "submitting"}
+                                    {setMembers.map((member, index) => (
+                                        <MemberButton
+                                            key={member.emote_id}
+                                            member={member}
+                                            name={memberState[member.emote_id]?.name || member.name}
+                                            isMain={index === 0}
+                                            isChanged={isMemberChanged(member.emote_id)}
+                                            selected={member.emote_id === activeMember.emote_id}
+                                            onSelect={() => setActiveId(member.emote_id)}
                                         />
-                                    </div>
-                                </div>
+                                    ))}
+                                </Box>
                             </div>
+                        )}
 
-                            <div className="suggestion-image-list-section">
-                                <span className="suggestion-field-label">
-                                    New variants{" "}
-                                    <span className="suggestion-field-hint">
-                                        (optional · added to this set under{" "}
-                                        {memberState[setMembers[0]?.emote_id]?.name || setMembers[0]?.name})
-                                    </span>
-                                </span>
+                        <TextInput
+                            id="edit-name"
+                            label="Name"
+                            required
+                            value={activeState.name}
+                            onChange={(e) => updateActive({ name: e.target.value })}
+                            inputProps={{ maxLength: 100 }}
+                        />
 
-                                {newVariants.length > 0 && (
-                                    <div className="suggestion-image-list">
-                                        {newVariants.map((v) => (
-                                            <div key={v.id} className="suggestion-image-row">
-                                                <div className="suggestion-image-row-thumb">
-                                                    <img src={v.urls.preview} alt="" />
-                                                </div>
-                                                <div className="suggestion-image-row-fields">
-                                                    <input
-                                                        className={`suggestion-image-row-name ${
-                                                            v.name.trim() ? "" : "is-invalid"
-                                                        }`}
-                                                        type="text"
-                                                        value={v.name}
-                                                        onChange={(e) =>
-                                                            handleNewVariantChange(v.id, { name: e.target.value })
-                                                        }
-                                                        placeholder="Variant name"
-                                                        maxLength={100}
-                                                        disabled={busy === "submitting"}
-                                                        aria-label={`Name for ${v.file_name}`}
-                                                    />
-                                                    <select
-                                                        className="suggestion-image-row-type"
-                                                        value={v.type}
-                                                        onChange={(e) =>
-                                                            handleNewVariantChange(v.id, { type: e.target.value })
-                                                        }
-                                                        disabled={!!busy}
-                                                        aria-label={`Type for ${v.file_name}`}
-                                                    >
-                                                        <option value="static">Static</option>
-                                                        <option value="animated">Animated</option>
-                                                    </select>
-                                                </div>
-                                                <button
-                                                    type="button"
-                                                    className="suggestion-image-row-remove"
-                                                    onClick={() => handleRemoveNewVariant(v.id)}
-                                                    aria-label={`Remove ${v.file_name}`}
-                                                    disabled={!!busy}
-                                                >
-                                                    ×
-                                                </button>
-                                            </div>
-                                        ))}
-                                    </div>
-                                )}
+                        <TextInput
+                            id="edit-artist"
+                            label="Artist"
+                            value={activeState.artist}
+                            onChange={(e) => updateActive({ artist: e.target.value })}
+                            inputProps={{ maxLength: 200 }}
+                        />
 
-                                <div className="suggestion-image-add-dropzone">
+                        <TextInput
+                            id="edit-credit"
+                            label="Credit"
+                            value={activeState.credit}
+                            onChange={(e) => updateActive({ credit: e.target.value })}
+                            inputProps={{ maxLength: 500 }}
+                        />
+
+                        <Box sx={{ display: "flex", flexWrap: "wrap", columnGap: 4, rowGap: 3 }}>
+                            <ChoiceInput
+                                label="Type"
+                                options={["static", "animated"]}
+                                value={activeState.type}
+                                onChange={(type) => updateActive({ type })}
+                            />
+                            <ChoiceInput
+                                label="Source"
+                                options={["official", "fan-made"]}
+                                value={activeState.source}
+                                onChange={(source) => updateActive({ source })}
+                            />
+                        </Box>
+
+                        <TextInput
+                            id="edit-tags"
+                            label="Tags"
+                            helperText="Separate tags with commas"
+                            value={activeState.tagsText}
+                            onChange={(e) => updateActive({ tagsText: e.target.value })}
+                        />
+
+                        <SelectInput
+                            id="edit-variant-of"
+                            label="Variant of"
+                            helperText="The main emote this one is grouped under"
+                            value={activeState.variantOf}
+                            onChange={(e) => updateActive({ variantOf: e.target.value })}
+                            disabled={!!busy}
+                        >
+                            <option value="">None (a main emote)</option>
+                            {danglingParent && <option value={danglingParent}>{danglingParent} (unknown emote)</option>}
+                            {otherMembers.length > 0 && (
+                                <optgroup label="This set">
+                                    {otherMembers.map((m) => (
+                                        <option key={m.emote_id} value={m.emote_id}>
+                                            {m.name}
+                                        </option>
+                                    ))}
+                                </optgroup>
+                            )}
+                            <optgroup label="All other emotes">
+                                {otherEmotes.map((e) => (
+                                    <option key={e.emote_id} value={e.emote_id}>
+                                        {e.name}
+                                    </option>
+                                ))}
+                            </optgroup>
+                        </SelectInput>
+
+                        <div>
+                            <FieldHeading hint={sizeHint}>Image</FieldHeading>
+                            <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 2 }}>
+                                <div>
+                                    <CurrentImage emote={activeMember} />
+                                    <Typography variant="body2" sx={{ mt: 0.5, color: "text.secondary" }}>
+                                        Current
+                                    </Typography>
+                                </div>
+                                <div>
                                     <ImageDropZone
                                         accept={acceptList}
-                                        multiple
-                                        onSelect={(file) => queueFile(file, null)}
-                                        previewSrc={headEntry && !headEntry.memberId ? localPreviewUrl : null}
-                                        overlay={newVariantOverlay}
-                                        onClear={handleClearQueue}
-                                        clearable={newVariantQueueLength > 0 && !busy}
-                                        placeholder="Drop image(s) to add variants"
-                                        hint="Name each one after upload"
+                                        onSelect={(file) => queueFile(file, activeMember.emote_id)}
+                                        previewSrc={replacementPreview}
+                                        overlay={replacementOverlay}
+                                        onClear={handleClearReplacement}
+                                        clearable={!!activeReplacement}
+                                        placeholder="Replace image"
                                         disabled={busy === "submitting"}
+                                        sx={{ aspectRatio: "1" }}
                                     />
+                                    {activeReplacement && (
+                                        <Typography variant="body2" sx={{ mt: 0.5, color: "text.secondary" }}>
+                                            Replacement
+                                        </Typography>
+                                    )}
                                 </div>
-                            </div>
+                            </Box>
+                        </div>
 
-                            <div className="suggestion-field">
-                                <label className="suggestion-field-label" htmlFor="edit-notes">
-                                    Notes <span className="suggestion-field-hint">(context for the reviewer)</span>
-                                </label>
-                                <textarea
-                                    id="edit-notes"
-                                    className="suggestion-textarea"
-                                    value={notes}
-                                    onChange={(e) => setNotes(e.target.value)}
-                                    maxLength={2000}
-                                />
-                            </div>
-
-                            {cycleError && (
-                                <div className="suggestion-status error">
-                                    That grouping loops back on itself - an emote would end up a variant of itself. Pick
-                                    a different &quot;Variant of&quot;.
-                                </div>
+                        <div>
+                            <FieldHeading
+                                hint={`Grouped under ${memberState[setMembers[0]?.emote_id]?.name || setMembers[0]?.name}`}
+                            >
+                                New variants
+                            </FieldHeading>
+                            {newVariants.length > 0 && (
+                                <Stack spacing={1.5} divider={<Divider flexItem />} sx={{ mb: 2 }}>
+                                    {newVariants.map((v) => (
+                                        <EmoteUploadRow
+                                            key={v.id}
+                                            emote={v}
+                                            onChange={(patch) => handleNewVariantChange(v.id, patch)}
+                                            onRemove={() => handleRemoveNewVariant(v.id)}
+                                            busy={busy}
+                                        />
+                                    ))}
+                                </Stack>
                             )}
-                            {missingName && <div className="suggestion-status error">Every emote needs a name.</div>}
-                            {!missingName && duplicateNames && (
-                                <div className="suggestion-status info">
-                                    Two emotes in this set share a name - double-check that&apos;s intended.
-                                </div>
-                            )}
-                            {!editHasMemberChanges && !editHasNewVariants && (
-                                <div className="suggestion-status info">
-                                    Make a change above (edit a field, drop a new image, or add a variant) to enable
-                                    submission.
-                                </div>
-                            )}
-                            {editHasMemberChanges && changedMemberIds.length > 1 && (
-                                <div className="suggestion-status info">
-                                    This suggestion changes {changedMemberIds.length} emotes in the set.
-                                </div>
-                            )}
-                        </>
-                    ) : (
-                        <>
-                            <div className="suggestion-status info">
-                                You are requesting deletion of <strong>{emote.name}</strong>. Tell the reviewer why.
-                                {setMembers.length > 1 && (
-                                    <>
-                                        {" "}
-                                        Only this emote is requested for removal - say so in the reason if the rest of
-                                        the set should go too.
-                                    </>
-                                )}
-                            </div>
-                            <div className="suggestion-field">
-                                <label className="suggestion-field-label" htmlFor="delete-reason">
-                                    Reason <span className="suggestion-field-required">*</span>
-                                </label>
-                                <textarea
-                                    id="delete-reason"
-                                    className="suggestion-textarea"
-                                    value={reason}
-                                    onChange={(e) => setReason(e.target.value)}
-                                    placeholder="e.g. duplicate of another emote, violates guidelines, …"
-                                    required
-                                    maxLength={2000}
-                                />
-                            </div>
-                            <div className="suggestion-image-section">
-                                <span className="suggestion-field-label">Current Image</span>
-                                <div className="suggestion-image-display compact">
-                                    <img src={`${cdn}/${emote.image_id}_p.webp`} alt={`Current ${emote.name}`} />
-                                </div>
-                            </div>
-                        </>
-                    )}
-
-                    {cfg.turnstile_enabled !== false && (
-                        <div className="suggestion-turnstile-block">
-                            <span className="suggestion-field-hint">Human verification:</span>
-                            <TurnstileWidget
-                                siteKey={cfg.turnstile_site_key}
-                                onToken={setTurnstileToken}
-                                resetRef={turnstileResetRef}
+                            <ImageDropZone
+                                accept={acceptList}
+                                multiple
+                                onSelect={(file) => queueFile(file, null)}
+                                previewSrc={headEntry && !headEntry.memberId ? localPreviewUrl : null}
+                                overlay={newVariantOverlay}
+                                onClear={handleClearQueue}
+                                clearable={newVariantQueueLength > 0 && !busy}
+                                placeholder="Add variants"
+                                disabled={busy === "submitting"}
+                                sx={{ height: 96 }}
                             />
                         </div>
-                    )}
 
-                    {error && <div className="suggestion-status error">{error}</div>}
+                        <TextInput
+                            id="edit-notes"
+                            label="Notes for the reviewer"
+                            multiline
+                            minRows={3}
+                            value={notes}
+                            onChange={(e) => setNotes(e.target.value)}
+                            inputProps={{ maxLength: 2000 }}
+                        />
 
-                    <div className="suggestion-actions">
-                        {mode === "edit" ? (
-                            <>
-                                <button type="submit" className="suggestion-submit-btn" disabled={!canSubmitEdit}>
-                                    {busy === "submitting" ? "Submitting…" : "Submit Edit"}
-                                </button>
-                                <button
-                                    type="button"
-                                    className="suggestion-secondary-btn"
-                                    onClick={handleResetEdits}
-                                    disabled={!!busy || (!editHasMemberChanges && !editHasNewVariants)}
-                                >
-                                    Reset Changes
-                                </button>
-                            </>
-                        ) : (
-                            <button type="submit" className="suggestion-submit-btn danger" disabled={!canSubmitDelete}>
-                                {busy === "submitting" ? "Submitting…" : "Request Deletion"}
-                            </button>
+                        {cycleError && (
+                            <Alert severity="error">
+                                That grouping loops back on itself: an emote would end up a variant of itself. Pick a
+                                different &quot;Variant of&quot;.
+                            </Alert>
                         )}
-                    </div>
-                </form>
-            </div>
-        </div>
+                        {missingName && <Alert severity="error">Every emote needs a name.</Alert>}
+                        {!missingName && duplicateNames && (
+                            <Alert severity="info">Two emotes in this set have the same name.</Alert>
+                        )}
+                    </>
+                ) : (
+                    <>
+                        <CurrentImage emote={emote} sx={{ width: 200 }} />
+                        <TextInput
+                            id="delete-reason"
+                            label="Reason"
+                            helperText={
+                                setMembers.length > 1
+                                    ? "Only this emote would be removed. If the rest of its set should go too, say so here."
+                                    : undefined
+                            }
+                            required
+                            multiline
+                            minRows={3}
+                            value={reason}
+                            onChange={(e) => setReason(e.target.value)}
+                            placeholder="e.g. duplicate of another emote, violates guidelines, …"
+                            inputProps={{ maxLength: 2000 }}
+                        />
+                    </>
+                )}
+
+                {cfg.turnstile_enabled !== false && (
+                    <TurnstileWidget
+                        siteKey={cfg.turnstile_site_key}
+                        onToken={setTurnstileToken}
+                        resetRef={turnstileResetRef}
+                    />
+                )}
+
+                {error && <Alert severity="error">{error}</Alert>}
+
+                <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.5 }}>
+                    {mode === "edit" ? (
+                        <>
+                            <Button
+                                type="submit"
+                                variant="contained"
+                                size="large"
+                                loading={busy === "submitting"}
+                                loadingPosition="start"
+                                disabled={!canSubmitEdit}
+                            >
+                                {busy === "submitting" ? "Submitting…" : "Submit Edit"}
+                            </Button>
+                            <Button
+                                size="large"
+                                color="inherit"
+                                onClick={handleResetEdits}
+                                disabled={!!busy || (!editHasMemberChanges && !editHasNewVariants)}
+                            >
+                                Reset Changes
+                            </Button>
+                        </>
+                    ) : (
+                        <Button
+                            type="submit"
+                            variant="contained"
+                            color="error"
+                            size="large"
+                            loading={busy === "submitting"}
+                            loadingPosition="start"
+                            disabled={!canSubmitDelete}
+                        >
+                            {busy === "submitting" ? "Submitting…" : "Request Deletion"}
+                        </Button>
+                    )}
+                </Box>
+            </Stack>
+        </Page>
     );
 }

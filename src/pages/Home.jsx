@@ -1,10 +1,19 @@
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import IconButton from "@mui/material/IconButton";
+import OutlinedInput from "@mui/material/OutlinedInput";
+import Typography from "@mui/material/Typography";
+import Clear from "@mui/icons-material/Clear";
+import Search from "@mui/icons-material/Search";
 import EmoteCard from "../components/EmoteCard";
+import SearchSelectInput from "../components/SearchSelectInput";
+import SelectInput from "../components/SelectInput";
 import { useAppStore } from "../store/store";
 import { buildGroups } from "../utils/variants";
+import { capitalize } from "../utils/variantSuggestions";
 import { site } from "../site";
-import "./Home.css";
 
 /**
  * @typedef {import("../store/types").EmoteData} EmoteData
@@ -38,10 +47,7 @@ export default function Home({ data }) {
         return {
             sources: ["All", ...Array.from(uniqueSources).sort()],
             types: ["All", ...Array.from(uniqueTypes).sort()],
-            artists: [
-                "All",
-                ...Array.from(uniqueArtists).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase())),
-            ],
+            artists: Array.from(uniqueArtists).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase())),
         };
     }, [data]);
 
@@ -71,125 +77,114 @@ export default function Home({ data }) {
     // The CSV loaded but has no rows yet (e.g. a brand-new site). Filters have nothing to work on.
     if (data.length === 0) {
         return (
-            <div className="home-container">
-                <div className="home-empty glass-panel">
-                    <h2 className="home-empty-title">No emotes yet</h2>
-                    <p className="home-empty-text">
-                        {site.title} doesn&apos;t have any emotes yet. Know one of {site.name}&apos;s emotes that
-                        belongs here?
-                    </p>
-                    <Link to="/add" className="home-empty-action">
-                        Suggest the first emote
-                    </Link>
-                </div>
-            </div>
+            <Box sx={{ maxWidth: 520, mx: "auto", mt: 4, textAlign: "center" }}>
+                <Typography variant="h4" component="h2" sx={{ mb: 1 }}>
+                    No emotes yet
+                </Typography>
+                <Typography sx={{ color: "text.secondary", mb: 3 }}>
+                    {site.title} doesn&apos;t have any emotes yet. Know one of {site.name}&apos;s emotes that belongs
+                    here?
+                </Typography>
+                <Button component={Link} to="/add" variant="contained">
+                    Suggest the first emote
+                </Button>
+            </Box>
         );
     }
 
     return (
-        <div className="home-container">
-            <header className="home-header">
-                <div className="home-controls">
-                    <div className="home-search-container">
-                        <input
-                            type="text"
-                            className="home-search-input"
-                            placeholder="Search by name or tags..."
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                        />
-                        {searchQuery && (
-                            <button
-                                className="search-clear-button"
+        <>
+            <Box
+                sx={{
+                    display: "grid",
+                    gridTemplateColumns: {
+                        xs: "repeat(2, minmax(0, 1fr))",
+                        md: `minmax(0, 1fr) 130px 130px 240px ${isFiltered ? "auto" : ""}`,
+                    },
+                    gap: 1.5,
+                    mb: 4,
+                }}
+            >
+                <OutlinedInput
+                    size="small"
+                    placeholder="Search by name or tags..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    inputProps={{ "aria-label": "Search by name or tags" }}
+                    startAdornment={<Search fontSize="small" sx={{ mr: 1, color: "text.secondary" }} />}
+                    endAdornment={
+                        searchQuery && (
+                            <IconButton
+                                size="small"
+                                edge="end"
                                 onClick={() => setSearchQuery("")}
                                 aria-label="Clear search"
                             >
-                                <svg
-                                    xmlns="http://www.w3.org/2000/svg"
-                                    width="16"
-                                    height="16"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    strokeWidth="2"
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                >
-                                    <line x1="18" y1="6" x2="6" y2="18"></line>
-                                    <line x1="6" y1="6" x2="18" y2="18"></line>
-                                </svg>
-                            </button>
-                        )}
-                    </div>
-                    <div className="home-filter-container">
-                        <div className="filter-group">
-                            <label htmlFor="source-filter" className="filter-label">
-                                Source
-                            </label>
-                            <select
-                                id="source-filter"
-                                className="home-filter-select"
-                                value={filterSource}
-                                onChange={(e) => setFilterSource(e.target.value)}
-                            >
-                                {sources.map((source) => (
-                                    <option key={source} value={source}>
-                                        {source.charAt(0).toUpperCase() + source.slice(1)}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                        <div className="filter-group">
-                            <label htmlFor="type-filter" className="filter-label">
-                                Type
-                            </label>
-                            <select
-                                id="type-filter"
-                                className="home-filter-select"
-                                value={filterType}
-                                onChange={(e) => setFilterType(e.target.value)}
-                            >
-                                {types.map((type) => (
-                                    <option key={type} value={type}>
-                                        {type.charAt(0).toUpperCase() + type.slice(1)}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                        <div className="filter-group">
-                            <label htmlFor="artist-filter" className="filter-label">
-                                Artist
-                            </label>
-                            <select
-                                id="artist-filter"
-                                className="home-filter-select"
-                                value={filterArtist}
-                                onChange={(e) => setFilterArtist(e.target.value)}
-                            >
-                                {artists.map((artist) => (
-                                    <option key={artist} value={artist}>
-                                        {artist}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                        {isFiltered && (
-                            <button
-                                className="home-filter-reset"
-                                onClick={() => {
-                                    setFilterSource("All");
-                                    setFilterType("All");
-                                    setFilterArtist("All");
-                                }}
-                            >
-                                Reset Filters
-                            </button>
-                        )}
-                    </div>
-                </div>
-            </header>
+                                <Clear fontSize="small" />
+                            </IconButton>
+                        )
+                    }
+                    sx={{ gridColumn: { xs: "1 / -1", md: "auto" } }}
+                />
+                <SelectInput
+                    id="source-filter"
+                    label="Source"
+                    size="small"
+                    value={filterSource}
+                    onChange={(e) => setFilterSource(e.target.value)}
+                >
+                    {sources.map((source) => (
+                        <option key={source} value={source}>
+                            {capitalize(source)}
+                        </option>
+                    ))}
+                </SelectInput>
+                <SelectInput
+                    id="type-filter"
+                    label="Type"
+                    size="small"
+                    value={filterType}
+                    onChange={(e) => setFilterType(e.target.value)}
+                >
+                    {types.map((type) => (
+                        <option key={type} value={type}>
+                            {capitalize(type)}
+                        </option>
+                    ))}
+                </SelectInput>
+                <SearchSelectInput
+                    id="artist-filter"
+                    label="Artist"
+                    size="small"
+                    options={artists}
+                    value={filterArtist === "All" ? null : filterArtist}
+                    onChange={(artist) => setFilterArtist(artist ?? "All")}
+                    placeholder="All"
+                    noMatchText="No artists match"
+                    sx={{ gridColumn: { xs: "1 / -1", md: "auto" } }}
+                />
+                {isFiltered && (
+                    <Button
+                        onClick={() => {
+                            setFilterSource("All");
+                            setFilterType("All");
+                            setFilterArtist("All");
+                        }}
+                        sx={{ gridColumn: { xs: "1 / -1", md: "auto" }, whiteSpace: "nowrap" }}
+                    >
+                        Reset Filters
+                    </Button>
+                )}
+            </Box>
 
-            <div className="doki-grid">
+            <Box
+                sx={{
+                    display: "grid",
+                    gridTemplateColumns: { xs: "repeat(3, 1fr)", sm: "repeat(auto-fill, minmax(120px, 1fr))" },
+                    gap: { xs: 1.5, sm: 3 },
+                    "@media (max-width: 400px)": { gridTemplateColumns: "repeat(2, 1fr)" },
+                }}
+            >
                 {filteredGroups.map((group) => (
                     <EmoteCard
                         key={group.primary.emote_id}
@@ -197,7 +192,7 @@ export default function Home({ data }) {
                         variantCount={group.variants.length}
                     />
                 ))}
-            </div>
-        </div>
+            </Box>
+        </>
     );
 }

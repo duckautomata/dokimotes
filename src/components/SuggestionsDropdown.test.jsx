@@ -1,90 +1,71 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect } from "vitest";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import SuggestionsDropdown from "./SuggestionsDropdown";
 
-const renderWithRouter = (ui, { route = "/" } = {}) =>
-    render(<MemoryRouter initialEntries={[route]}>{ui}</MemoryRouter>);
+const CurrentPath = () => <p data-testid="path">{useLocation().pathname}</p>;
+
+const renderAt = (route = "/") =>
+    render(
+        <MemoryRouter initialEntries={[route]}>
+            <SuggestionsDropdown />
+            <CurrentPath />
+        </MemoryRouter>,
+    );
+
+const open = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Suggestions" }));
+    return screen.findByRole("menu", { name: "Suggestions" });
+};
+
+const expectClosed = () => waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
 
 describe("SuggestionsDropdown", () => {
     it("renders the button initially closed", () => {
-        renderWithRouter(<SuggestionsDropdown />);
-        const button = screen.getByRole("button", { name: /Suggestions/i });
-        expect(button).toBeInTheDocument();
-        expect(button).toHaveAttribute("aria-expanded", "false");
+        renderAt();
 
-        // Dropdown menu should not be visible
-        expect(screen.queryByText("New Emote")).not.toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Suggestions" })).toHaveAttribute("aria-expanded", "false");
+        expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     });
 
-    it("is not hidden on small screens", () => {
-        const { container } = renderWithRouter(<SuggestionsDropdown />);
+    it("opens when clicked and links to the suggestion pages", async () => {
+        renderAt();
+        const button = screen.getByRole("button", { name: "Suggestions" });
 
-        // The nav is the only entry point for submitting suggestions, so it has
-        // to stay reachable on mobile.
-        expect(container.querySelector(".suggestions-dropdown")).not.toHaveClass("desktop-only");
-    });
-
-    it("closes the dropdown when tapping outside", () => {
-        renderWithRouter(<SuggestionsDropdown />);
-
-        fireEvent.click(screen.getByRole("button", { name: /Suggestions/i }));
-        expect(screen.getByText("New Emote")).toBeInTheDocument();
-
-        fireEvent.touchStart(document.body);
-
-        expect(screen.queryByText("New Emote")).not.toBeInTheDocument();
-    });
-
-    it("opens the dropdown when clicked and links to internal routes", () => {
-        renderWithRouter(<SuggestionsDropdown />);
-        const button = screen.getByRole("button", { name: /Suggestions/i });
-
-        fireEvent.click(button);
+        await open();
 
         expect(button).toHaveAttribute("aria-expanded", "true");
-
-        const newEmoteLink = screen.getByText("New Emote").closest("a");
-        const generalLink = screen.getByText("General Suggestion").closest("a");
-
-        expect(newEmoteLink).toHaveAttribute("href", "/add");
-        expect(generalLink).toHaveAttribute("href", "/suggestion");
+        const links = screen.getAllByRole("menuitem").map((item) => [item.textContent, item.getAttribute("href")]);
+        expect(links).toEqual([
+            ["New Emote", "/add"],
+            ["General Suggestion", "/suggestion"],
+            ["My Suggestions", "/my-suggestions"],
+        ]);
     });
 
-    it("closes the dropdown when clicking outside", () => {
-        renderWithRouter(<SuggestionsDropdown />);
-        const button = screen.getByRole("button", { name: /Suggestions/i });
+    it("also offers to edit the emote being viewed", async () => {
+        renderAt("/view/abc123");
+        await open();
 
-        fireEvent.click(button); // open it
-        expect(screen.getByText("New Emote")).toBeInTheDocument();
-
-        fireEvent.mouseDown(document.body); // simulate click outside
-
-        expect(screen.queryByText("New Emote")).not.toBeInTheDocument();
+        expect(screen.getByRole("menuitem", { name: "Edit Current Emote" })).toHaveAttribute("href", "/edit/abc123");
     });
 
-    it("closes the dropdown after selecting an item", () => {
-        renderWithRouter(<SuggestionsDropdown />);
-        const button = screen.getByRole("button", { name: /Suggestions/i });
+    it("closes when clicking outside", async () => {
+        renderAt();
+        await open();
 
-        fireEvent.click(button);
-        const newEmoteLink = screen.getByText("New Emote").closest("a");
-        fireEvent.click(newEmoteLink);
+        fireEvent.click(document.querySelector(".MuiBackdrop-root"));
 
-        expect(screen.queryByText("New Emote")).not.toBeInTheDocument();
+        await expectClosed();
     });
 
-    it("does not show 'Edit Current Emote' when off a view page", () => {
-        renderWithRouter(<SuggestionsDropdown />);
-        fireEvent.click(screen.getByRole("button", { name: /Suggestions/i }));
-        expect(screen.queryByText("Edit Current Emote")).not.toBeInTheDocument();
-    });
+    it("goes to the chosen page and closes", async () => {
+        renderAt();
+        await open();
 
-    it("shows 'Edit Current Emote' on a view page and links to the matching edit route", () => {
-        renderWithRouter(<SuggestionsDropdown />, { route: "/view/abc123" });
-        fireEvent.click(screen.getByRole("button", { name: /Suggestions/i }));
+        fireEvent.click(screen.getByRole("menuitem", { name: "New Emote" }));
 
-        const editLink = screen.getByText("Edit Current Emote").closest("a");
-        expect(editLink).toHaveAttribute("href", "/edit/abc123");
+        expect(screen.getByTestId("path")).toHaveTextContent("/add");
+        await expectClosed();
     });
 });

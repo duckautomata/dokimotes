@@ -1,14 +1,26 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import Alert from "@mui/material/Alert";
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import Chip from "@mui/material/Chip";
+import Divider from "@mui/material/Divider";
+import Stack from "@mui/material/Stack";
+import Typography from "@mui/material/Typography";
+import ChoiceInput from "../components/ChoiceInput";
 import TurnstileWidget from "../components/TurnstileWidget";
 import ImageDropZone from "../components/ImageDropZone";
 import UnsavedChangesGuard from "../components/UnsavedChangesGuard";
 import ConfirmSubmitModal from "../components/ConfirmSubmitModal";
+import EmoteUploadRow from "../components/EmoteUploadRow";
+import Page, { Loading } from "../components/Page";
+import SuggestionSent from "../components/SuggestionSent";
+import TextInput from "../components/TextInput";
 import { fetchPublicConfig, uploadImage, submitSuggestion, validateImageFile } from "../utils/contentApi";
 import { saveSuggestionId } from "../utils/suggestionIds";
 import { nameFromFileName, hasDuplicateNames, pluralVariants } from "../utils/variantSuggestions";
 import { LOG_ERROR } from "../utils/debug";
-import "./SuggestionForms.css";
+
+const BACK = { to: "/", label: "Back to Gallery" };
 
 export default function AddEmote() {
     const [cfg, setCfg] = useState(null);
@@ -138,12 +150,8 @@ export default function AddEmote() {
         setEmotes((prev) => prev.filter((e) => e.id !== id));
     };
 
-    const handleNameChange = (id, value) => {
-        setEmotes((prev) => prev.map((e) => (e.id === id ? { ...e, name: value } : e)));
-    };
-
-    const handleTypeChange = (id, value) => {
-        setEmotes((prev) => prev.map((e) => (e.id === id ? { ...e, type: value } : e)));
+    const handleEmoteChange = (id, patch) => {
+        setEmotes((prev) => prev.map((e) => (e.id === id ? { ...e, ...patch } : e)));
     };
 
     // Primacy is encoded by position, so promoting a row moves it to the front
@@ -209,55 +217,21 @@ export default function AddEmote() {
 
     if (cfgError) {
         return (
-            <div className="suggestion-page">
-                <Link to="/" className="suggestion-back">
-                    <span className="back-arrow">←</span> Back to Gallery
-                </Link>
-                <div className="suggestion-card glass-panel">
-                    <div className="suggestion-status error">Failed to load suggestion config: {cfgError}</div>
-                </div>
-            </div>
+            <Page back={BACK}>
+                <Alert severity="error">Failed to load suggestion config: {cfgError}</Alert>
+            </Page>
         );
     }
 
-    if (!cfg) {
-        return (
-            <div className="suggestion-page">
-                <div className="suggestion-loading">Loading suggestion form…</div>
-            </div>
-        );
-    }
+    if (!cfg) return <Loading>Loading suggestion form…</Loading>;
 
-    if (success) {
-        return (
-            <div className="suggestion-page">
-                <Link to="/" className="suggestion-back">
-                    <span className="back-arrow">←</span> Back to Gallery
-                </Link>
-                <div className="suggestion-card glass-panel">
-                    <h1 className="suggestion-title">Thanks!</h1>
-                    <p className="suggestion-subtitle">
-                        Your emote suggestion has been submitted for review. Reference ID: <code>{success.id}</code>{" "}
-                        (saved on this device, you can track it under My Suggestions).
-                    </p>
-                    <div className="suggestion-actions">
-                        <Link to="/my-suggestions" className="suggestion-submit-btn" style={{ textDecoration: "none" }}>
-                            View Status
-                        </Link>
-                        <Link to="/" className="suggestion-secondary-btn" style={{ textDecoration: "none" }}>
-                            Back to Gallery
-                        </Link>
-                    </div>
-                </div>
-            </div>
-        );
-    }
+    if (success) return <SuggestionSent id={success.id} back={BACK} />;
 
     const maxMb = (cfg.max_image_bytes / (1024 * 1024)).toFixed(0);
     // An older server reports a single cap; a newer one gives video its own, larger one.
     const maxVideoMb = ((cfg.max_video_bytes ?? cfg.max_image_bytes) / (1024 * 1024)).toFixed(0);
     const sizeHint =
-        maxVideoMb === maxMb ? `up to ${maxMb} MB` : `images up to ${maxMb} MB · videos up to ${maxVideoMb} MB`;
+        maxVideoMb === maxMb ? `Up to ${maxMb} MB` : `Images up to ${maxMb} MB, videos up to ${maxVideoMb} MB`;
     const acceptList = (cfg.supported_formats ?? []).map((f) => `.${f}`).join(",");
 
     let dropzoneOverlay = null;
@@ -268,7 +242,11 @@ export default function AddEmote() {
     }
 
     return (
-        <div className="suggestion-page">
+        <Page
+            back={BACK}
+            title="Suggest a New Emote"
+            description="Add one emote, or several images to suggest a set of variants. An admin checks it before it's added to the archive."
+        >
             <UnsavedChangesGuard when={isDirty} />
             <ConfirmSubmitModal
                 open={confirmOpen}
@@ -289,220 +267,120 @@ export default function AddEmote() {
                 onConfirm={performSubmit}
                 onCancel={() => setConfirmOpen(false)}
             />
-            <Link to="/" className="suggestion-back">
-                <span className="back-arrow">←</span> Back to Gallery
-            </Link>
-            <div className="suggestion-card glass-panel">
-                <h1 className="suggestion-title">Suggest a New Emote</h1>
-                <p className="suggestion-subtitle">
-                    Submit a new emote for review, or a whole variant set at once. An admin will check it before it gets
-                    added to the archive.
-                </p>
 
-                <form className="suggestion-form" onSubmit={handleSubmit}>
-                    <div className="suggestion-image-list-section">
-                        <span className="suggestion-field-label">
-                            Emotes <span className="suggestion-field-required">*</span>{" "}
-                            <span className="suggestion-field-hint">
-                                Drop one image, or several to suggest a variant set · {sizeHint} ·{" "}
-                                {(cfg.supported_formats ?? []).join(", ")}
-                            </span>
-                        </span>
+            <Stack component="form" spacing={3} onSubmit={handleSubmit}>
+                {emotes.length > 0 && (
+                    <Stack spacing={1.5} divider={<Divider flexItem />}>
+                        {emotes.map((e, index) => (
+                            <EmoteUploadRow
+                                key={e.id}
+                                emote={e}
+                                onChange={(patch) => handleEmoteChange(e.id, patch)}
+                                onRemove={() => handleRemove(e.id)}
+                                busy={busy}
+                            >
+                                {index > 0 ? (
+                                    <Button size="small" onClick={() => handleMakeMain(e.id)} disabled={!!busy}>
+                                        Make main
+                                    </Button>
+                                ) : (
+                                    variants.length > 0 && (
+                                        <Chip
+                                            size="small"
+                                            label="Main"
+                                            title="The other emotes are grouped under this one"
+                                        />
+                                    )
+                                )}
+                            </EmoteUploadRow>
+                        ))}
+                    </Stack>
+                )}
 
-                        {emotes.length > 0 && (
-                            <div className="suggestion-image-list">
-                                {emotes.map((e, index) => {
-                                    const isMain = index === 0;
-                                    return (
-                                        <div key={e.id} className={`suggestion-image-row ${isMain ? "is-main" : ""}`}>
-                                            <div className="suggestion-image-row-thumb">
-                                                <img src={e.urls.preview} alt="" />
-                                            </div>
-                                            <div className="suggestion-image-row-fields">
-                                                <input
-                                                    className={`suggestion-image-row-name ${
-                                                        e.name.trim() ? "" : "is-invalid"
-                                                    }`}
-                                                    type="text"
-                                                    value={e.name}
-                                                    onChange={(ev) => handleNameChange(e.id, ev.target.value)}
-                                                    placeholder="Emote name"
-                                                    maxLength={100}
-                                                    disabled={busy === "submitting"}
-                                                    aria-label={`Name for ${e.file_name}`}
-                                                />
-                                                <select
-                                                    className="suggestion-image-row-type"
-                                                    value={e.type}
-                                                    onChange={(ev) => handleTypeChange(e.id, ev.target.value)}
-                                                    disabled={!!busy}
-                                                    aria-label={`Type for ${e.file_name}`}
-                                                >
-                                                    <option value="static">Static</option>
-                                                    <option value="animated">Animated</option>
-                                                </select>
-                                            </div>
-                                            {isMain ? (
-                                                <span
-                                                    className="suggestion-role-badge"
-                                                    title="The main emote of the set"
-                                                >
-                                                    Main
-                                                </span>
-                                            ) : (
-                                                <button
-                                                    type="button"
-                                                    className="suggestion-role-btn"
-                                                    onClick={() => handleMakeMain(e.id)}
-                                                    disabled={!!busy}
-                                                >
-                                                    Make main
-                                                </button>
-                                            )}
-                                            <button
-                                                type="button"
-                                                className="suggestion-image-row-remove"
-                                                onClick={() => handleRemove(e.id)}
-                                                aria-label={`Remove ${e.file_name}`}
-                                                disabled={!!busy}
-                                            >
-                                                ×
-                                            </button>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        )}
+                <div>
+                    <ImageDropZone
+                        accept={acceptList}
+                        multiple
+                        onSelect={handleFileSelected}
+                        previewSrc={localPreviewUrl}
+                        overlay={dropzoneOverlay}
+                        onClear={handleClearQueue}
+                        clearable={pickedQueue.length > 0 && !busy}
+                        placeholder={emotes.length ? "Add another variant" : "Drop images here, or click to browse"}
+                        disabled={busy === "submitting"}
+                        sx={{ height: emotes.length ? 96 : 200 }}
+                    />
+                    <Typography variant="body2" sx={{ color: "text.secondary", mt: 0.75 }}>
+                        {(cfg.supported_formats ?? []).join(", ")}. {sizeHint}.
+                    </Typography>
+                </div>
 
-                        <div className="suggestion-image-add-dropzone">
-                            <ImageDropZone
-                                accept={acceptList}
-                                multiple
-                                onSelect={handleFileSelected}
-                                previewSrc={localPreviewUrl}
-                                overlay={dropzoneOverlay}
-                                onClear={handleClearQueue}
-                                clearable={pickedQueue.length > 0 && !busy}
-                                placeholder={
-                                    emotes.length
-                                        ? "Drop another variant, or click"
-                                        : "Drop image(s) or click to browse"
-                                }
-                                hint="Name each one after upload"
-                                disabled={busy === "submitting"}
-                            />
-                        </div>
+                {missingName && <Alert severity="error">Every emote needs a name.</Alert>}
+                {!missingName && duplicateNames && (
+                    <Alert severity="info">Two emotes in this set have the same name.</Alert>
+                )}
 
-                        {emotes.length > 1 && (
-                            <span className="suggestion-field-hint">
-                                <strong>{main.name.trim() || "The main emote"}</strong> is the main emote; the other{" "}
-                                {pluralVariants(variants.length)} will be grouped under it.
-                            </span>
-                        )}
-                        {missingName && <div className="suggestion-status error">Every emote needs a name.</div>}
-                        {!missingName && duplicateNames && (
-                            <div className="suggestion-status info">
-                                Two emotes in this set share a name - double-check that&apos;s intended.
-                            </div>
-                        )}
-                    </div>
+                <TextInput
+                    id="add-artist"
+                    label="Artist"
+                    value={artist}
+                    onChange={(e) => setArtist(e.target.value)}
+                    inputProps={{ maxLength: 200 }}
+                />
 
-                    <div className="suggestion-field">
-                        <label className="suggestion-field-label" htmlFor="add-artist">
-                            Artist <span className="suggestion-field-hint">(who made it)</span>
-                        </label>
-                        <input
-                            id="add-artist"
-                            className="suggestion-input"
-                            type="text"
-                            value={artist}
-                            onChange={(e) => setArtist(e.target.value)}
-                            maxLength={200}
-                        />
-                    </div>
+                <TextInput
+                    id="add-credit"
+                    label="Credit"
+                    helperText="Where the emote is from, such as a link to the artist's post"
+                    value={credit}
+                    onChange={(e) => setCredit(e.target.value)}
+                    inputProps={{ maxLength: 500 }}
+                />
 
-                    <div className="suggestion-field">
-                        <label className="suggestion-field-label" htmlFor="add-credit">
-                            Credit <span className="suggestion-field-hint">(source link, etc.)</span>
-                        </label>
-                        <input
-                            id="add-credit"
-                            className="suggestion-input"
-                            type="text"
-                            value={credit}
-                            onChange={(e) => setCredit(e.target.value)}
-                            maxLength={500}
-                        />
-                    </div>
+                <ChoiceInput label="Source" options={["official", "fan-made"]} value={source} onChange={setSource} />
 
-                    <div className="suggestion-field">
-                        <span className="suggestion-field-label">Source</span>
-                        <div className="suggestion-radio-group">
-                            {["official", "fan-made"].map((opt) => (
-                                <label
-                                    key={opt}
-                                    className={`suggestion-radio-option ${source === opt ? "checked" : ""}`}
-                                >
-                                    <input
-                                        type="radio"
-                                        name="source"
-                                        value={opt}
-                                        checked={source === opt}
-                                        onChange={() => setSource(opt)}
-                                    />
-                                    {opt.charAt(0).toUpperCase() + opt.slice(1)}
-                                </label>
-                            ))}
-                        </div>
-                    </div>
+                <TextInput
+                    id="add-tags"
+                    label="Tags"
+                    helperText="Separate tags with commas"
+                    value={tagsText}
+                    onChange={(e) => setTagsText(e.target.value)}
+                    placeholder="happy, dance, cute"
+                />
 
-                    <div className="suggestion-field">
-                        <label className="suggestion-field-label" htmlFor="add-tags">
-                            Tags <span className="suggestion-field-hint">(comma separated)</span>
-                        </label>
-                        <input
-                            id="add-tags"
-                            className="suggestion-input"
-                            type="text"
-                            value={tagsText}
-                            onChange={(e) => setTagsText(e.target.value)}
-                            placeholder="happy, dance, cute"
-                        />
-                    </div>
+                <TextInput
+                    id="add-notes"
+                    label="Notes for the reviewer"
+                    multiline
+                    minRows={3}
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    inputProps={{ maxLength: 2000 }}
+                />
 
-                    <div className="suggestion-field">
-                        <label className="suggestion-field-label" htmlFor="add-notes">
-                            Notes <span className="suggestion-field-hint">(anything else for the reviewer)</span>
-                        </label>
-                        <textarea
-                            id="add-notes"
-                            className="suggestion-textarea"
-                            value={notes}
-                            onChange={(e) => setNotes(e.target.value)}
-                            maxLength={2000}
-                        />
-                    </div>
+                {cfg.turnstile_enabled !== false && (
+                    <TurnstileWidget
+                        siteKey={cfg.turnstile_site_key}
+                        onToken={setTurnstileToken}
+                        resetRef={turnstileResetRef}
+                    />
+                )}
 
-                    {cfg.turnstile_enabled !== false && (
-                        <div className="suggestion-turnstile-block">
-                            <span className="suggestion-field-hint">Human verification:</span>
-                            <TurnstileWidget
-                                siteKey={cfg.turnstile_site_key}
-                                onToken={setTurnstileToken}
-                                resetRef={turnstileResetRef}
-                            />
-                        </div>
-                    )}
+                {error && <Alert severity="error">{error}</Alert>}
 
-                    {error && <div className="suggestion-status error">{error}</div>}
-
-                    <div className="suggestion-actions">
-                        <button type="submit" className="suggestion-submit-btn" disabled={!canSubmit}>
-                            {busy === "submitting" ? "Submitting…" : "Submit Suggestion"}
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
+                <Box>
+                    <Button
+                        type="submit"
+                        variant="contained"
+                        size="large"
+                        loading={busy === "submitting"}
+                        loadingPosition="start"
+                        disabled={!canSubmit}
+                    >
+                        {busy === "submitting" ? "Submitting…" : "Submit Suggestion"}
+                    </Button>
+                </Box>
+            </Stack>
+        </Page>
     );
 }

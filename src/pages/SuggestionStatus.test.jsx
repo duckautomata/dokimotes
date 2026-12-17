@@ -50,7 +50,7 @@ describe("SuggestionStatus", () => {
 
         renderPage();
 
-        await waitFor(() => expect(screen.getByText("approved")).toBeInTheDocument());
+        await waitFor(() => expect(screen.getByText("Approved")).toBeInTheDocument());
         expect(fetchSuggestionStatuses).toHaveBeenCalledTimes(1);
         expect(fetchSuggestionStatuses).toHaveBeenCalledWith(["sug_one", "sug_two"]);
 
@@ -60,7 +60,7 @@ describe("SuggestionStatus", () => {
         expect(screen.getByText("Admin feedback")).toBeInTheDocument();
         expect(screen.getByText(/Great emote!/)).toBeInTheDocument();
 
-        expect(screen.getByText("not found")).toBeInTheDocument();
+        expect(screen.getByText("Not found")).toBeInTheDocument();
         expect(
             screen.getByText(/removed by an admin, belong to another site, or the id is invalid/i),
         ).toBeInTheDocument();
@@ -116,7 +116,7 @@ describe("SuggestionStatus", () => {
         fireEvent.change(screen.getByLabelText(/Track another suggestion/i), { target: { value: "sug_manual" } });
         fireEvent.click(screen.getByRole("button", { name: /^Add$/i }));
 
-        await waitFor(() => expect(screen.getByText("pending")).toBeInTheDocument());
+        await waitFor(() => expect(screen.getByText("Pending")).toBeInTheDocument());
         expect(screen.getByText("Update the tags on 'pogduck'")).toBeInTheDocument();
         expect(fetchSuggestionStatuses).toHaveBeenCalledWith(["sug_manual"]);
         expect(loadSavedSuggestions().map((entry) => entry.id)).toEqual(["sug_manual"]);
@@ -154,7 +154,7 @@ describe("SuggestionStatus", () => {
         fetchSuggestionStatuses.mockResolvedValue({ suggestions: [], not_found: ["sug_gone"] });
 
         renderPage();
-        await waitFor(() => expect(screen.getByText("not found")).toBeInTheDocument());
+        await waitFor(() => expect(screen.getByText("Not found")).toBeInTheDocument());
 
         fireEvent.click(screen.getByRole("button", { name: /Remove sug_gone/i }));
 

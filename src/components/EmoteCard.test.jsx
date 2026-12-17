@@ -35,50 +35,39 @@ describe("EmoteCard", () => {
 
     it("renders video indicator when image_ext is .mp4", () => {
         const mp4Emote = { ...mockEmote, image_ext: ".mp4" };
-        const { container } = renderWithRouter(<EmoteCard emote={mp4Emote} />);
+        renderWithRouter(<EmoteCard emote={mp4Emote} />);
 
-        const videoIndicator = container.querySelector(".video-indicator");
-        expect(videoIndicator).toBeInTheDocument();
+        expect(screen.getByTestId("video-indicator")).toBeInTheDocument();
     });
 
     it("does not render video indicator for non-mp4 files", () => {
-        const { container } = renderWithRouter(<EmoteCard emote={mockEmote} />);
+        renderWithRouter(<EmoteCard emote={mockEmote} />);
 
-        const videoIndicator = container.querySelector(".video-indicator");
-        expect(videoIndicator).not.toBeInTheDocument();
+        expect(screen.queryByTestId("video-indicator")).not.toBeInTheDocument();
     });
 
     it("renders a variant badge with the count when part of a group", () => {
-        const { container } = renderWithRouter(<EmoteCard emote={mockEmote} variantCount={3} />);
+        renderWithRouter(<EmoteCard emote={mockEmote} variantCount={3} />);
 
-        const badge = container.querySelector(".doki-card-variant-badge");
-        expect(badge).toBeInTheDocument();
-        expect(badge).toHaveTextContent("3");
-        expect(container.querySelector(".doki-card-group")).toBeInTheDocument();
+        expect(screen.getByTitle("3 variants in this set")).toHaveTextContent("3");
     });
 
     it("does not render a variant badge for a standalone emote", () => {
-        const { container } = renderWithRouter(<EmoteCard emote={mockEmote} />);
+        renderWithRouter(<EmoteCard emote={mockEmote} />);
 
-        expect(container.querySelector(".doki-card-variant-badge")).not.toBeInTheDocument();
-        expect(container.querySelector(".doki-card-group")).not.toBeInTheDocument();
+        expect(screen.queryByTitle(/variants in this set/)).not.toBeInTheDocument();
     });
 
-    it("shows placeholder and hides image on error", () => {
-        const { container } = renderWithRouter(<EmoteCard emote={mockEmote} />);
+    it("shows the emote's first letter when its image fails to load", () => {
+        renderWithRouter(<EmoteCard emote={mockEmote} />);
+        const link = screen.getByRole("link", { name: "Test Emote" });
+        expect(link).toHaveTextContent(/^$/);
 
-        const img = screen.getByAltText("Test Emote");
-        const placeholder = container.querySelector(".doki-card-placeholder");
+        fireEvent.error(screen.getByAltText("Test Emote"));
 
-        // Initially placeholder is hidden
-        expect(placeholder).toHaveStyle({ display: "none" });
-
-        // Trigger error
-        fireEvent.error(img);
-
-        // Image should be hidden
-        expect(img).toHaveStyle({ display: "none" });
-        // Placeholder should be visible
-        expect(placeholder).toHaveStyle({ display: "flex" });
+        expect(screen.queryByAltText("Test Emote")).not.toBeInTheDocument();
+        expect(link).toHaveTextContent(/^T$/);
+        // The link is still named after the emote, not its initial.
+        expect(link).toHaveAccessibleName("Test Emote");
     });
 });

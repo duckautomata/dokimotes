@@ -1,11 +1,13 @@
 import { Link, useRouteError, isRouteErrorResponse } from "react-router-dom";
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
 import { LOG_ERROR } from "../utils/debug";
-import "../pages/SuggestionForms.css";
+import Page, { ErrorDetail } from "./Page";
 
 /**
  * Catches errors thrown anywhere below it in the route tree (render errors,
  * loader/action errors, etc.) and shows a friendly fallback. Wired in via the
- * `errorElement` field on each route in `src/index.jsx`. In dev mode the raw
+ * `errorElement` field on each route in `src/router.jsx`. In dev mode the raw
  * stack is included to make debugging easier.
  */
 export default function RouteErrorBoundary() {
@@ -25,17 +27,13 @@ export default function RouteErrorBoundary() {
     const showStack = import.meta.env.DEV && error instanceof Error && error.stack;
 
     return (
-        <div className="suggestion-page">
-            <div className="suggestion-card glass-panel">
-                <h1 className="suggestion-title">{title}</h1>
-                <p className="suggestion-subtitle">{detail}</p>
-                {showStack && <pre className="route-error-stack">{error.stack}</pre>}
-                <div className="suggestion-actions">
-                    <Link to="/" className="suggestion-submit-btn" style={{ textDecoration: "none" }}>
-                        Back to Gallery
-                    </Link>
-                </div>
-            </div>
-        </div>
+        <Box sx={{ px: 2, py: { xs: 4, sm: 8 } }}>
+            <Page title={title} description={detail}>
+                {showStack && <ErrorDetail>{error.stack}</ErrorDetail>}
+                <Button component={Link} to="/" variant="contained">
+                    Back to Gallery
+                </Button>
+            </Page>
+        </Box>
     );
 }

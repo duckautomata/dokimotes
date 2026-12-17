@@ -2,12 +2,15 @@
 import { createBrowserRouter, useOutletContext } from "react-router-dom";
 import App from "./App.jsx";
 import Home from "./pages/Home";
-import View from "./pages/View";
-import AddEmote from "./pages/AddEmote";
-import EditEmote from "./pages/EditEmote";
-import Suggestion from "./pages/Suggestion";
-import SuggestionStatus from "./pages/SuggestionStatus";
 import RouteErrorBoundary from "./components/RouteErrorBoundary";
+import { lazyPage } from "./utils/lazyPage";
+
+// Only the gallery is in the first download. The other pages load when they're visited.
+const View = lazyPage(() => import("./pages/View"));
+const AddEmote = lazyPage(() => import("./pages/AddEmote"));
+const EditEmote = lazyPage(() => import("./pages/EditEmote"));
+const Suggestion = lazyPage(() => import("./pages/Suggestion"));
+const SuggestionStatus = lazyPage(() => import("./pages/SuggestionStatus"));
 
 const HomeRoute = () => {
     const { data } = useOutletContext();
