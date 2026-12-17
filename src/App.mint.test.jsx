@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, within } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { MemoryRouter, Route, Routes, useOutletContext } from "react-router-dom";
 import App from "./App";
@@ -30,17 +30,15 @@ const renderApp = () =>
     );
 
 describe("App built for Mint", () => {
-    const { matchMedia, scrollTo } = window;
+    const { scrollTo } = window;
 
     beforeEach(() => {
         localStorage.clear();
-        // jsdom implements neither
-        window.matchMedia = vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+        // jsdom doesn't implement it
         window.scrollTo = vi.fn();
     });
 
     afterEach(() => {
-        window.matchMedia = matchMedia;
         window.scrollTo = scrollTo;
         vi.restoreAllMocks();
     });
@@ -62,19 +60,19 @@ describe("App built for Mint", () => {
 
         // Same order as on Doki's site, so the rows don't move when switching.
         fireEvent.click(title);
-        const menu = screen.getByRole("navigation", { name: "Sites" });
-        const [doki, mint] = within(menu).getAllByRole("link");
+        const menu = await screen.findByRole("menu", { name: "Site menu" });
+        const [doki, mint] = within(menu).getAllByRole("menuitem");
 
-        expect(doki).toHaveAccessibleName("Dokimotes Dokibird");
+        expect(doki).toHaveTextContent("DokimotesDokibird");
         expect(doki).not.toHaveAttribute("aria-current");
         expect(doki).toHaveAttribute("href", "/dokimotes/");
         expect(doki.querySelector("img")).toHaveAttribute("src", "/dokimotes/favicon-32x32.png");
 
-        expect(mint).toHaveAccessibleName("Mintomotes Mint Fantome");
+        expect(mint).toHaveTextContent("MintomotesMint Fantome");
         expect(mint).toHaveAttribute("aria-current", "true");
         expect(mint).toHaveAttribute("href", "/");
         fireEvent.click(mint);
-        expect(screen.queryByRole("navigation", { name: "Sites" })).not.toBeInTheDocument();
+        await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
 
         // A header-only CSV is a brand-new site, not an error.
         expect(screen.getByText(/Mintomotes doesn't have any emotes yet/)).toBeInTheDocument();

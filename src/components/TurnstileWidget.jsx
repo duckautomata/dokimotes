@@ -1,4 +1,6 @@
 import { useEffect, useRef } from "react";
+import Box from "@mui/material/Box";
+import Typography from "@mui/material/Typography";
 import { isMockMode } from "../config";
 import { LOG_ERROR } from "../utils/debug";
 
@@ -69,11 +71,7 @@ function MockTurnstileWidget({ onToken, resetRef }) {
         };
     }, [resetRef]);
 
-    return (
-        <div className="turnstile-widget turnstile-widget-mock">
-            <span>Mock Turnstile · auto-passed</span>
-        </div>
-    );
+    return <Typography>Mock Turnstile · auto-passed</Typography>;
 }
 
 function RealTurnstileWidget({ siteKey, onToken, resetRef }) {
@@ -127,7 +125,8 @@ function RealTurnstileWidget({ siteKey, onToken, resetRef }) {
         };
     }, [siteKey, resetRef]);
 
-    return <div ref={containerRef} className="turnstile-widget" />;
+    // Turnstile's own height, so the form doesn't jump when the widget arrives.
+    return <Box ref={containerRef} sx={{ minHeight: 65 }} />;
 }
 
 /**
@@ -144,5 +143,12 @@ function RealTurnstileWidget({ siteKey, onToken, resetRef }) {
  * @param {{ current: (() => void) | null }} [props.resetRef] - Mutable ref; populated with a reset() function.
  */
 export default function TurnstileWidget(props) {
-    return isMockMode ? <MockTurnstileWidget {...props} /> : <RealTurnstileWidget {...props} />;
+    return (
+        <Box>
+            <Typography variant="body2" sx={{ color: "text.secondary", mb: 0.75 }}>
+                Human verification
+            </Typography>
+            {isMockMode ? <MockTurnstileWidget {...props} /> : <RealTurnstileWidget {...props} />}
+        </Box>
+    );
 }

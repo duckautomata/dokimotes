@@ -1,14 +1,77 @@
 import { useParams, Link } from "react-router-dom";
 import { useState, useEffect, useMemo } from "react";
+import Alert from "@mui/material/Alert";
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import Chip from "@mui/material/Chip";
+import Snackbar from "@mui/material/Snackbar";
+import Typography from "@mui/material/Typography";
+import ArrowBack from "@mui/icons-material/ArrowBack";
+import EditOutlined from "@mui/icons-material/EditOutlined";
+import ActionButton from "../components/ActionButton";
+import VideoIndicator from "../components/VideoIndicator";
 import { renderTextWithLinks } from "../utils/textUtils";
 import { getVariants } from "../utils/variants";
+import { capitalize } from "../utils/variantSuggestions";
 import { cdn } from "../config";
-import "./View.css";
+import { checkerboard } from "../theme";
 import { LOG_ERROR } from "../utils/debug";
+import { canCopyImages, copyImage, downloadFile } from "../utils/fileActions";
 
 /**
  * @typedef {import("../store/types").EmoteData} EmoteData
  */
+
+/** One emote of a variant set, linking to its page. */
+function VariantThumb({ emote, isActive }) {
+    return (
+        <Box
+            component={Link}
+            to={`/view/${emote.emote_id}`}
+            role="tab"
+            aria-selected={isActive}
+            title={emote.name}
+            sx={{
+                width: 72,
+                textDecoration: "none",
+                color: isActive ? "primary.main" : "text.secondary",
+                "&:hover > :first-of-type": { borderColor: "primary.main" },
+            }}
+        >
+            <Box
+                sx={[
+                    checkerboard(14),
+                    {
+                        position: "relative",
+                        height: 72,
+                        mb: 0.5,
+                        border: 2,
+                        borderColor: isActive ? "primary.main" : "divider",
+                        borderRadius: 1,
+                        overflow: "hidden",
+                        "& img": { display: "block", width: "100%", height: "100%", objectFit: "contain" },
+                    },
+                ]}
+            >
+                <img src={`${cdn}/${emote.image_id}_t.webp`} alt="" loading="lazy" />
+                {emote.image_ext === ".mp4" && <VideoIndicator size={24} />}
+            </Box>
+            <Typography variant="caption" component="div" noWrap sx={{ fontWeight: isActive ? 700 : 400 }}>
+                {emote.name}
+            </Typography>
+        </Box>
+    );
+}
+
+function Tags({ tags }) {
+    return (
+        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75 }}>
+            {tags.map((tag) => (
+                <Chip key={tag} label={tag} size="small" />
+            ))}
+        </Box>
+    );
+}
 
 /**
  * @param {Object} props
@@ -18,9 +81,7 @@ export default function View({ data }) {
     const { emote_id } = useParams();
     const emote = data.find((e) => e.emote_id === emote_id);
     const variants = useMemo(() => getVariants(data, emote), [data, emote]);
-    const [copiedLink, setCopiedLink] = useState(false);
-    const [copiedImage, setCopiedImage] = useState(false);
-    const [errorMsg, setErrorMsg] = useState("");
+    const [copyError, setCopyError] = useState({ open: false, message: "" });
     const [fileSize, setFileSize] = useState(null);
     const [dimensions, setDimensions] = useState(null);
 
@@ -63,214 +124,229 @@ export default function View({ data }) {
 
     if (!emote)
         return (
-            <div className="view-not-found">
-                <h2>Emote not found</h2>
-                <Link to="/" className="back-link">
+            <Box sx={{ textAlign: "center", py: 6 }}>
+                <Typography variant="h4" component="h1" sx={{ mb: 2 }}>
+                    Emote not found
+                </Typography>
+                <Button component={Link} to="/" variant="contained">
                     Return Home
-                </Link>
-            </div>
+                </Button>
+            </Box>
         );
 
     const imageUrl = `${cdn}/${emote.image_id}_p.webp`;
     const imageUrlOrig = `${cdn}/${emote.image_id}${emote.image_ext}`;
-    const editUrl = `/edit/${emote.emote_id}`;
 
+    // Rows of the details table, in order. Any the emote has no value for are left out, except the last two:
+    // they're looked up after the page shows, so they hold a dash until then to keep the table from jumping.
+    const details = [
+        ["Credit", emote.credit && renderTextWithLinks(emote.credit)],
+        ["Type", capitalize(emote.type)],
+        ["Source", capitalize(emote.source)],
+        ["Tags", emote.tags?.length > 0 && <Tags tags={emote.tags} />],
+        ["Original format", emote.image_ext?.replace(".", "").toUpperCase()],
+        ["Dimensions", dimensions ?? "–"],
+        ["Size", fileSize ?? "–"],
+    ].filter(([, value]) => value);
+
+    // Each of these resolves to whether it worked, for ActionButton.
     const handleCopyImage = async () => {
+        if (!canCopyImages()) {
+            setCopyError({ open: true, message: "Copying images is not supported in your browser." });
+            return false;
+        }
         try {
-            if (!navigator.clipboard || !window.ClipboardItem) {
-                setErrorMsg("Copying images is not supported in your browser.");
-                setTimeout(() => setErrorMsg(""), 3000);
-                return;
-            }
-
-            const response = await fetch(imageUrl);
-            const blob = await response.blob();
-
-            let clipboardBlob = blob;
-
-            // The Clipboard API mainly supports image/png.
-            // Convert non-PNG images to PNG using a canvas.
-            if (blob.type !== "image/png") {
-                clipboardBlob = await new Promise((resolve, reject) => {
-                    const img = new Image();
-                    img.onload = () => {
-                        URL.revokeObjectURL(img.src);
-                        const canvas = document.createElement("canvas");
-                        canvas.width = img.naturalWidth;
-                        canvas.height = img.naturalHeight;
-                        const ctx = canvas.getContext("2d");
-                        ctx.drawImage(img, 0, 0);
-                        canvas.toBlob((b) => {
-                            if (b) {
-                                resolve(b);
-                            } else {
-                                reject(new Error("Canvas toBlob failed"));
-                            }
-                        }, "image/png");
-                    };
-                    img.onerror = () => {
-                        URL.revokeObjectURL(img.src);
-                        reject(new Error("Image failed to load for conversion"));
-                    };
-                    img.src = URL.createObjectURL(blob);
-                });
-            }
-
-            const item = new ClipboardItem({ [clipboardBlob.type]: clipboardBlob });
-            await navigator.clipboard.write([item]);
-            setCopiedImage(true);
-            setTimeout(() => setCopiedImage(false), 2000);
+            await copyImage(imageUrl);
+            return true;
         } catch (err) {
             LOG_ERROR("Failed to copy image:", err);
-            setErrorMsg(
-                "Failed to copy image. Your browser might block cross-origin copying, or the image format might not be supported.",
-            );
-            setTimeout(() => setErrorMsg(""), 3000);
+            setCopyError({ open: true, message: "Couldn't copy the image. Try downloading it instead." });
+            return false;
         }
     };
 
     const handleCopyLink = async () => {
         try {
             await navigator.clipboard.writeText(imageUrl);
-            setCopiedLink(true);
-            setTimeout(() => setCopiedLink(false), 2000);
+            return true;
         } catch (err) {
             LOG_ERROR("Failed to copy link:", err);
+            setCopyError({ open: true, message: "Couldn't copy the link." });
+            return false;
         }
     };
 
-    const handleDownload = () => {
-        const link = document.createElement("a");
-        const fileName = `${emote.name}${emote.image_ext}`;
-        link.href = `${imageUrlOrig}?download=true&name=${encodeURIComponent(fileName)}`;
-        link.download = fileName;
-        link.click();
+    const handleDownload = async () => {
+        await downloadFile(imageUrlOrig, `${emote.name}${emote.image_ext}`);
+        return true;
     };
 
+    const closeCopyError = () => setCopyError((previous) => ({ ...previous, open: false }));
+
     return (
-        <div className="view-container">
-            {errorMsg && <div className="modal-error-popup">{errorMsg}</div>}
-            <div className="view-emote-card glass-panel">
-                <div className="emote-image-container">
-                    <img src={imageUrl} alt={emote.name} className="centered-emote-image" onLoad={handleImageLoad} />
-                    {emote.image_ext === ".mp4" && <div className="video-indicator"></div>}
-                </div>
+        <Box sx={{ maxWidth: 960, mx: "auto" }}>
+            <Button
+                component={Link}
+                to="/"
+                size="small"
+                startIcon={<ArrowBack />}
+                sx={{ display: { sm: "none" }, mb: 2, color: "text.secondary" }}
+            >
+                Back to Gallery
+            </Button>
 
-                {variants.length > 1 && (
-                    <div className="variant-strip" role="tablist" aria-label="Variants in this set">
-                        {variants.map((v) => {
-                            const isActive = v.emote_id === emote.emote_id;
-                            return (
-                                <Link
-                                    key={v.emote_id}
-                                    to={`/view/${v.emote_id}`}
-                                    className={`variant-thumb${isActive ? " active" : ""}`}
-                                    role="tab"
-                                    aria-selected={isActive}
-                                    title={v.name}
-                                >
-                                    <span className="variant-thumb-image">
-                                        <img src={`${cdn}/${v.image_id}_t.webp`} alt={v.name} loading="lazy" />
-                                        {v.image_ext === ".mp4" && <span className="variant-thumb-badge">▶</span>}
-                                    </span>
-                                    <span className="variant-thumb-label">{v.name}</span>
-                                </Link>
-                            );
-                        })}
-                    </div>
-                )}
+            <Box
+                sx={{
+                    display: "grid",
+                    gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "minmax(0, 1fr) 380px" },
+                    columnGap: 7,
+                    rowGap: 5,
+                    alignItems: "start",
+                }}
+            >
+                <Box
+                    sx={{
+                        display: "flex",
+                        flexDirection: "column",
+                        alignItems: "center",
+                        gap: 2.5,
+                        textAlign: "center",
+                    }}
+                >
+                    <Box
+                        sx={{
+                            position: "relative",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            minWidth: "min(340px, 100%)",
+                            maxWidth: "min(512px, 100%)",
+                            minHeight: { sm: 340 },
+                        }}
+                    >
+                        <Box
+                            component="img"
+                            src={imageUrl}
+                            alt={emote.name}
+                            onLoad={handleImageLoad}
+                            sx={[
+                                checkerboard(),
+                                {
+                                    display: "block",
+                                    width: "100%",
+                                    maxHeight: 512,
+                                    objectFit: "contain",
+                                    borderRadius: 1,
+                                },
+                            ]}
+                        />
+                        {emote.image_ext === ".mp4" && <VideoIndicator />}
+                    </Box>
 
-                <div className="emote-details">
-                    <Link to="/" className="back-link">
-                        <span className="back-arrow">←</span> Back to Gallery
-                    </Link>
-                    <h1 className="hero-title">{emote.name}</h1>
-                    {emote.artist && (
-                        <p className="hero-artist">
-                            Created by <span>{renderTextWithLinks(emote.artist)}</span>
-                        </p>
-                    )}
-
-                    <div className="hero-meta">
-                        {emote.credit && (
-                            <div className="meta-item">
-                                <span className="meta-label">Credit</span>
-                                <span className="meta-value">{renderTextWithLinks(emote.credit)}</span>
-                            </div>
-                        )}
-                        {emote.type && (
-                            <div className="meta-item">
-                                <span className="meta-label">Type</span>
-                                <span className="meta-value">
-                                    {emote.type.charAt(0).toUpperCase() + emote.type.slice(1)}
-                                </span>
-                            </div>
-                        )}
-                        {emote.source && (
-                            <div className="meta-item">
-                                <span className="meta-label">Source</span>
-                                <span className="meta-value">
-                                    {emote.source.charAt(0).toUpperCase() + emote.source.slice(1)}
-                                </span>
-                            </div>
-                        )}
-                        {dimensions && (
-                            <div className="meta-item">
-                                <span className="meta-label">Dimensions</span>
-                                <span className="meta-value">{dimensions}</span>
-                            </div>
-                        )}
-                        {fileSize && (
-                            <div className="meta-item">
-                                <span className="meta-label">Size</span>
-                                <span className="meta-value">{fileSize}</span>
-                            </div>
-                        )}
-                        {emote.image_ext && (
-                            <div className="meta-item">
-                                <span className="meta-label">Original Format</span>
-                                <span className="meta-value">{emote.image_ext.replace(".", "").toUpperCase()}</span>
-                            </div>
-                        )}
-                    </div>
-
-                    {emote.tags && emote.tags.length > 0 && (
-                        <div className="hero-tags">
-                            {emote.tags.map((tag) => (
-                                <span key={tag} className="tag-pill">
-                                    {tag}
-                                </span>
+                    {variants.length > 1 && (
+                        <Box
+                            role="tablist"
+                            aria-label="Variants in this set"
+                            sx={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 1.5 }}
+                        >
+                            {variants.map((v) => (
+                                <VariantThumb key={v.emote_id} emote={v} isActive={v.emote_id === emote.emote_id} />
                             ))}
-                        </div>
+                        </Box>
                     )}
-                </div>
 
-                <div className="emote-action-buttons">
-                    {emote.type !== "animated" && (
-                        <button className="primary-btn" onClick={handleCopyImage}>
-                            {copiedImage ? "Copied!" : "Copy Image"}
-                        </button>
-                    )}
-                    <button className="secondary-btn" onClick={handleCopyLink}>
-                        {copiedLink ? "Copied!" : "Copy Link"}
-                    </button>
-                    <button className="secondary-btn" onClick={handleDownload}>
-                        Download Image
-                    </button>
-                </div>
+                    <div>
+                        <Typography variant="h3" component="h1" sx={{ overflowWrap: "anywhere" }}>
+                            {emote.name}
+                        </Typography>
+                        {emote.artist && (
+                            <Typography sx={{ color: "text.secondary", mt: 0.5 }}>
+                                Created by{" "}
+                                <Box component="span" sx={{ color: "text.primary", fontWeight: 500 }}>
+                                    {renderTextWithLinks(emote.artist)}
+                                </Box>
+                            </Typography>
+                        )}
+                    </div>
 
-                <p className="usage-notice">
-                    <strong>For non-commercial use only.</strong> This site archives this emote for reference and
-                    personal use. All rights remain with the original artist
-                    {emote.artist ? <> ({renderTextWithLinks(emote.artist)})</> : null}.
-                </p>
-            </div>
+                    {/* Keyed, so a spinner doesn't carry over to the next variant. */}
+                    <Box
+                        key={emote.emote_id}
+                        sx={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 1.5 }}
+                    >
+                        {emote.type !== "animated" && (
+                            <ActionButton variant="contained" onClick={handleCopyImage} doneLabel="Copied!">
+                                Copy Image
+                            </ActionButton>
+                        )}
+                        <ActionButton variant="outlined" onClick={handleCopyLink} doneLabel="Copied!">
+                            Copy Link
+                        </ActionButton>
+                        <ActionButton variant="outlined" onClick={handleDownload}>
+                            Download Image
+                        </ActionButton>
+                    </Box>
+                </Box>
 
-            <div className="view-actions">
-                <Link to={editUrl} className="edit-doki-btn">
-                    <span>✎ Suggest Edit</span>
-                </Link>
-            </div>
-        </div>
+                <section aria-labelledby="emote-details">
+                    <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 1 }}>
+                        <Typography id="emote-details" variant="h6" component="h2">
+                            Details
+                        </Typography>
+                        <Button
+                            component={Link}
+                            to={`/edit/${emote.emote_id}`}
+                            size="small"
+                            startIcon={<EditOutlined />}
+                        >
+                            Suggest Edit
+                        </Button>
+                    </Box>
+
+                    <Box component="dl" sx={{ m: 0, borderBottom: 1, borderColor: "divider" }}>
+                        {details.map(([label, value]) => (
+                            <Box
+                                key={label}
+                                sx={{
+                                    display: "grid",
+                                    gridTemplateColumns: "116px minmax(0, 1fr)",
+                                    gap: 2,
+                                    py: 1.25,
+                                    borderTop: 1,
+                                    borderColor: "divider",
+                                }}
+                            >
+                                <Typography component="dt" variant="body2" sx={{ color: "text.secondary" }}>
+                                    {label}
+                                </Typography>
+                                <Typography component="dd" variant="body2" sx={{ m: 0, overflowWrap: "anywhere" }}>
+                                    {value}
+                                </Typography>
+                            </Box>
+                        ))}
+                    </Box>
+
+                    <Typography variant="body2" sx={{ mt: 2, color: "text.secondary" }}>
+                        <Box component="strong" sx={{ color: "text.primary", fontWeight: 500 }}>
+                            For non-commercial use only.
+                        </Box>{" "}
+                        This site archives this emote for reference and personal use. All rights remain with the
+                        original artist
+                        {emote.artist ? <> ({renderTextWithLinks(emote.artist)})</> : null}.
+                    </Typography>
+                </section>
+            </Box>
+
+            <Snackbar
+                open={copyError.open}
+                autoHideDuration={4000}
+                onClose={closeCopyError}
+                anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+            >
+                <Alert severity="error" variant="filled" onClose={closeCopyError}>
+                    {copyError.message}
+                </Alert>
+            </Snackbar>
+        </Box>
     );
 }

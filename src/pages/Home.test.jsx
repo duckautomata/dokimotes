@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import { act, render, screen, fireEvent, within } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import Home from "./Home";
@@ -60,9 +60,8 @@ describe("Home", () => {
         expect(screen.getByAltText("Alpha Emote")).toBeInTheDocument();
         expect(screen.getByAltText("Beta Emote")).toBeInTheDocument();
 
-        // Filter dropdown should have options for source, type, artist + All for each
-        const options = screen.getAllByRole("option");
-        expect(options).toHaveLength(9); // Source (3), Type (3), Artist (3)
+        // Source and type each list their values + All. The artists only show once that filter is opened.
+        expect(screen.getAllByRole("option")).toHaveLength(6);
     });
 
     it("filters emotes based on search query", () => {
@@ -100,6 +99,41 @@ describe("Home", () => {
         expect(screen.getByAltText("Beta Emote")).toBeInTheDocument();
     });
 
+    it("filters emotes based on artist", () => {
+        mockStore.homeFilterArtist = "Artist B";
+
+        render(
+            <MemoryRouter>
+                <Home data={mockData} />
+            </MemoryRouter>,
+        );
+
+        expect(screen.getByRole("combobox", { name: "Artist" })).toHaveValue("Artist B");
+        expect(screen.queryByAltText("Alpha Emote")).not.toBeInTheDocument();
+        expect(screen.getByAltText("Beta Emote")).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole("button", { name: "Clear Artist" }));
+        expect(mockStore.homeSetFilterArtist).toHaveBeenCalledWith("All");
+    });
+
+    it("searches the artists and filters by the one that's picked", () => {
+        render(
+            <MemoryRouter>
+                <Home data={mockData} />
+            </MemoryRouter>,
+        );
+
+        const artist = screen.getByRole("combobox", { name: "Artist" });
+        act(() => artist.focus());
+        fireEvent.change(artist, { target: { value: "t b" } });
+        const matches = within(screen.getByRole("listbox", { name: "Artist" })).getAllByRole("option");
+        expect(matches.map((option) => option.textContent)).toEqual(["Artist B"]);
+
+        fireEvent.click(matches[0]);
+
+        expect(mockStore.homeSetFilterArtist).toHaveBeenCalledWith("Artist B");
+    });
+
     it("collapses variants into a single grouped card with a count badge", () => {
         const groupedData = [
             {
@@ -126,7 +160,7 @@ describe("Home", () => {
             },
         ];
 
-        const { container } = render(
+        render(
             <MemoryRouter>
                 <Home data={groupedData} />
             </MemoryRouter>,
@@ -135,11 +169,11 @@ describe("Home", () => {
         // Only the primary renders as a card; the variant is folded into it
         expect(screen.getByAltText("Primary Emote")).toBeInTheDocument();
         expect(screen.queryByAltText("Variant Emote")).not.toBeInTheDocument();
-        expect(container.querySelector(".doki-card-variant-badge")).toHaveTextContent("2");
+        expect(screen.getByTitle("2 variants in this set")).toHaveTextContent("2");
     });
 
     it("shows a friendly empty state when the site has no emotes yet", () => {
-        const { container } = render(
+        render(
             <MemoryRouter>
                 <Home data={[]} />
             </MemoryRouter>,
@@ -150,7 +184,7 @@ describe("Home", () => {
         expect(screen.getByRole("link", { name: "Suggest the first emote" })).toHaveAttribute("href", "/add");
         // Nothing to search or filter yet
         expect(screen.queryByPlaceholderText("Search by name or tags...")).not.toBeInTheDocument();
-        expect(container.querySelector(".doki-grid")).not.toBeInTheDocument();
+        expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
     });
 
     it("keeps the filters, not the empty state, when the filters match nothing", () => {

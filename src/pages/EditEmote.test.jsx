@@ -93,17 +93,17 @@ describe("EditEmote", () => {
         renderAt("/edit/test-1", soloData);
         await waitFor(() => expect(screen.getByText(/Suggest a Change/i)).toBeInTheDocument());
 
-        fireEvent.click(screen.getByRole("tab", { name: /Delete/i }));
+        fireEvent.click(screen.getByRole("button", { name: "Delete" }));
 
         expect(screen.getByLabelText(/Reason/i)).toBeInTheDocument();
         expect(screen.getByRole("button", { name: /Request Deletion/i })).toBeDisabled();
     });
 
-    it("offers no member tabs for a standalone emote", async () => {
+    it("offers no choice of emote for a standalone emote", async () => {
         renderAt("/edit/test-1", soloData);
         await waitFor(() => expect(screen.getByText(/Suggest a Change/i)).toBeInTheDocument());
 
-        expect(screen.queryByRole("tab", { name: /main/i })).not.toBeInTheDocument();
+        expect(screen.queryByRole("group", { name: "Emote to edit" })).not.toBeInTheDocument();
     });
 
     it("keeps a single-emote edit on the existing payload shape", async () => {
@@ -124,10 +124,13 @@ describe("EditEmote", () => {
         renderAt("/edit/primary");
         await screen.findByText(/Suggest a Change/i);
 
-        fireEvent.click(screen.getByRole("tab", { name: /Test Emote Cry/i }));
+        fireEvent.click(screen.getByRole("button", { name: /Test Emote Cry/i }));
         expect(screen.getByLabelText("Name *")).toHaveValue("Test Emote Cry");
 
         fireEvent.change(screen.getByLabelText("Name *"), { target: { value: "Test Emote Sob" } });
+        // The set's buttons show which one is being edited, under its new name, and which ones changed.
+        expect(screen.getByRole("button", { name: "Test Emote Sob edited" })).toHaveAttribute("aria-pressed", "true");
+        expect(screen.getByRole("button", { name: "Test Emote (main)" })).toHaveAttribute("aria-pressed", "false");
         submitEdit();
 
         await waitFor(() => expect(submitSuggestion).toHaveBeenCalledTimes(1));
@@ -201,7 +204,7 @@ describe("EditEmote", () => {
         const { container } = renderAt("/edit/primary");
         await screen.findByText(/Suggest a Change/i);
 
-        fireEvent.click(screen.getByRole("tab", { name: /Test Emote Cry/i }));
+        fireEvent.click(screen.getByRole("button", { name: /Test Emote Cry/i }));
         const replacementInput = container.querySelectorAll('input[type="file"]')[0];
         fireEvent.change(replacementInput, { target: { files: [new File(["x"], "cry.png")] } });
 

@@ -81,7 +81,7 @@ describe("Suggestion", () => {
 
         // Cancel closes the modal without submitting.
         fireEvent.click(screen.getByRole("button", { name: /Cancel/i }));
-        expect(screen.queryByText(/Submit suggestion\?/i)).not.toBeInTheDocument();
+        await waitFor(() => expect(screen.queryByText(/Submit suggestion\?/i)).not.toBeInTheDocument());
         expect(submitSuggestion).not.toHaveBeenCalled();
 
         // Confirming actually submits and lands on the success screen.

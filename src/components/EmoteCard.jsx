@@ -1,9 +1,53 @@
+import { memo, useState } from "react";
 import { Link } from "react-router-dom";
+import Box from "@mui/material/Box";
+import FilterNone from "@mui/icons-material/FilterNone";
+import { styled } from "@mui/material/styles";
 import { cdn } from "../config";
+import { checkerboard } from "../theme";
+import VideoIndicator from "./VideoIndicator";
 
 /**
  * @typedef {import("../store/types").EmoteData} EmoteData
  */
+
+/** The edges of two more cards peeking out behind this one, `step` px apart. */
+const stackedCards = ({ palette }, step) =>
+    [step, step * 2]
+        .flatMap((offset) => [
+            `${offset}px -${offset}px 0 0 ${palette.background.paper}`,
+            `${offset}px -${offset}px 0 1px ${palette.divider}`,
+        ])
+        .join(", ");
+
+// One styled element for the whole card, since the gallery renders hundreds of them.
+const Card = styled(Link, { shouldForwardProp: (prop) => prop !== "isGroup" })(({ theme, isGroup }) => ({
+    position: "relative",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    aspectRatio: "1",
+    border: `1px solid ${theme.palette.divider}`,
+    borderRadius: theme.shape.borderRadius,
+    color: theme.palette.text.secondary,
+    fontSize: "3rem",
+    fontWeight: 700,
+    textDecoration: "none",
+    ...checkerboard()(theme),
+    ...(isGroup && {
+        boxShadow: stackedCards(theme, 5),
+        // A smaller offset stays within the phone grid's tighter gap.
+        [theme.breakpoints.down("sm")]: { boxShadow: stackedCards(theme, 3) },
+    }),
+    "&:hover": { borderColor: theme.palette.primary.main },
+    "&:focus-visible": { outline: `2px solid ${theme.palette.primary.main}`, outlineOffset: 2 },
+    "& > img": {
+        width: "100%",
+        height: "100%",
+        objectFit: "contain",
+        borderRadius: theme.shape.borderRadius - 1,
+    },
+}));
 
 /**
  * EmoteCard component for displaying an Emote.
@@ -12,51 +56,52 @@ import { cdn } from "../config";
  * @param {EmoteData} props.emote the emote to show (the group's primary, when grouped)
  * @param {number} [props.variantCount] total emotes in this variant group; 1 (default) renders a plain card
  */
-export default function EmoteCard({ emote, variantCount = 1 }) {
-    const imageUrl = `${cdn}/${emote.image_id}_t.webp`;
+function EmoteCard({ emote, variantCount = 1 }) {
+    const [imageFailed, setImageFailed] = useState(false);
     const isGroup = variantCount > 1;
 
     return (
-        <Link to={`/view/${emote.emote_id}`} className={`doki-card glass-panel${isGroup ? " doki-card-group" : ""}`}>
-            <div className="doki-card-image-container">
-                <img
-                    src={imageUrl}
-                    alt={emote.name}
-                    className="doki-card-image"
-                    loading="lazy"
-                    onError={(e) => {
-                        e.target.style.display = "none";
-                        if (e.target.nextSibling?.classList.contains("video-indicator")) {
-                            e.target.nextSibling.style.display = "none";
-                        }
-                        const placeholder = e.target.parentElement.querySelector(".doki-card-placeholder");
-                        if (placeholder) placeholder.style.display = "flex";
-                    }}
-                />
-                {emote.image_ext === ".mp4" && <div className="video-indicator"></div>}
-
-                <div className="doki-card-placeholder" style={{ display: "none" }}>
-                    <span className="placeholder-text">{emote.name ? emote.name.charAt(0) : "?"}</span>
-                </div>
-            </div>
+        <Card to={`/view/${emote.emote_id}`} isGroup={isGroup} aria-label={imageFailed ? emote.name : undefined}>
+            {imageFailed ? (
+                emote.name?.charAt(0) || "?"
+            ) : (
+                <>
+                    <img
+                        src={`${cdn}/${emote.image_id}_t.webp`}
+                        alt={emote.name}
+                        loading="lazy"
+                        onError={() => setImageFailed(true)}
+                    />
+                    {emote.image_ext === ".mp4" && <VideoIndicator />}
+                </>
+            )}
 
             {isGroup && (
-                <span className="doki-card-variant-badge" title={`${variantCount} variants in this set`}>
-                    <svg
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                    >
-                        <rect x="3" y="3" width="13" height="13" rx="2"></rect>
-                        <path d="M9 17h8a2 2 0 0 0 2-2V7"></path>
-                    </svg>
+                <Box
+                    component="span"
+                    title={`${variantCount} variants in this set`}
+                    sx={{
+                        position: "absolute",
+                        right: 6,
+                        bottom: 6,
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 0.5,
+                        px: 0.75,
+                        py: 0.25,
+                        borderRadius: 0.5,
+                        bgcolor: "primary.main",
+                        color: "primary.contrastText",
+                        fontSize: "0.8rem",
+                        lineHeight: 1.3,
+                    }}
+                >
+                    <FilterNone sx={{ fontSize: 12 }} />
                     {variantCount}
-                </span>
+                </Box>
             )}
-        </Link>
+        </Card>
     );
 }
+
+export default memo(EmoteCard);

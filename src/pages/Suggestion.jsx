@@ -1,13 +1,20 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import Alert from "@mui/material/Alert";
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import Stack from "@mui/material/Stack";
 import TurnstileWidget from "../components/TurnstileWidget";
 import UnsavedChangesGuard from "../components/UnsavedChangesGuard";
 import ConfirmSubmitModal from "../components/ConfirmSubmitModal";
+import Page, { Loading } from "../components/Page";
+import SuggestionSent from "../components/SuggestionSent";
+import TextInput from "../components/TextInput";
 import { fetchPublicConfig, submitSuggestion } from "../utils/contentApi";
 import { saveSuggestionId } from "../utils/suggestionIds";
 import { site } from "../site";
 import { LOG_ERROR } from "../utils/debug";
-import "./SuggestionForms.css";
+
+const BACK = { to: "/", label: "Back to Gallery" };
 
 export default function Suggestion() {
     const [cfg, setCfg] = useState(null);
@@ -79,52 +86,22 @@ export default function Suggestion() {
 
     if (cfgError) {
         return (
-            <div className="suggestion-page">
-                <Link to="/" className="suggestion-back">
-                    <span className="back-arrow">←</span> Back to Gallery
-                </Link>
-                <div className="suggestion-card glass-panel">
-                    <div className="suggestion-status error">Failed to load suggestion config: {cfgError}</div>
-                </div>
-            </div>
+            <Page back={BACK}>
+                <Alert severity="error">Failed to load suggestion config: {cfgError}</Alert>
+            </Page>
         );
     }
 
-    if (!cfg) {
-        return (
-            <div className="suggestion-page">
-                <div className="suggestion-loading">Loading suggestion form…</div>
-            </div>
-        );
-    }
+    if (!cfg) return <Loading>Loading suggestion form…</Loading>;
 
-    if (success) {
-        return (
-            <div className="suggestion-page">
-                <Link to="/" className="suggestion-back">
-                    <span className="back-arrow">←</span> Back to Gallery
-                </Link>
-                <div className="suggestion-card glass-panel">
-                    <h1 className="suggestion-title">Thanks!</h1>
-                    <p className="suggestion-subtitle">
-                        Your suggestion has been received. Reference ID: <code>{success.id}</code> (saved on this
-                        device, you can track it under My Suggestions).
-                    </p>
-                    <div className="suggestion-actions">
-                        <Link to="/my-suggestions" className="suggestion-submit-btn" style={{ textDecoration: "none" }}>
-                            View Status
-                        </Link>
-                        <Link to="/" className="suggestion-secondary-btn" style={{ textDecoration: "none" }}>
-                            Back to Gallery
-                        </Link>
-                    </div>
-                </div>
-            </div>
-        );
-    }
+    if (success) return <SuggestionSent id={success.id} back={BACK} />;
 
     return (
-        <div className="suggestion-page">
+        <Page
+            back={BACK}
+            title="General Suggestion"
+            description={`Have feedback or an idea about ${site.title}? Send it here.`}
+        >
             <UnsavedChangesGuard when={isDirty} />
             <ConfirmSubmitModal
                 open={confirmOpen}
@@ -134,62 +111,50 @@ export default function Suggestion() {
                 onConfirm={performSubmit}
                 onCancel={() => setConfirmOpen(false)}
             />
-            <Link to="/" className="suggestion-back">
-                <span className="back-arrow">←</span> Back to Gallery
-            </Link>
-            <div className="suggestion-card glass-panel">
-                <h1 className="suggestion-title">General Suggestion</h1>
-                <p className="suggestion-subtitle">Have feedback or an idea about {site.title}? Send it here.</p>
 
-                <form className="suggestion-form" onSubmit={handleSubmit}>
-                    <div className="suggestion-field">
-                        <label className="suggestion-field-label" htmlFor="suggestion-subject">
-                            Subject <span className="suggestion-field-hint">(optional)</span>
-                        </label>
-                        <input
-                            id="suggestion-subject"
-                            className="suggestion-input"
-                            type="text"
-                            value={subject}
-                            onChange={(e) => setSubject(e.target.value)}
-                            maxLength={200}
-                        />
-                    </div>
+            <Stack component="form" spacing={3} onSubmit={handleSubmit}>
+                <TextInput
+                    id="suggestion-subject"
+                    label="Subject (optional)"
+                    value={subject}
+                    onChange={(e) => setSubject(e.target.value)}
+                    inputProps={{ maxLength: 200 }}
+                />
 
-                    <div className="suggestion-field">
-                        <label className="suggestion-field-label" htmlFor="suggestion-message">
-                            Message <span className="suggestion-field-required">*</span>
-                        </label>
-                        <textarea
-                            id="suggestion-message"
-                            className="suggestion-textarea"
-                            value={message}
-                            onChange={(e) => setMessage(e.target.value)}
-                            required
-                            maxLength={5000}
-                        />
-                    </div>
+                <TextInput
+                    id="suggestion-message"
+                    label="Message"
+                    required
+                    multiline
+                    minRows={5}
+                    value={message}
+                    onChange={(e) => setMessage(e.target.value)}
+                    inputProps={{ maxLength: 5000 }}
+                />
 
-                    {cfg.turnstile_enabled !== false && (
-                        <div className="suggestion-turnstile-block">
-                            <span className="suggestion-field-hint">Human verification:</span>
-                            <TurnstileWidget
-                                siteKey={cfg.turnstile_site_key}
-                                onToken={setTurnstileToken}
-                                resetRef={turnstileResetRef}
-                            />
-                        </div>
-                    )}
+                {cfg.turnstile_enabled !== false && (
+                    <TurnstileWidget
+                        siteKey={cfg.turnstile_site_key}
+                        onToken={setTurnstileToken}
+                        resetRef={turnstileResetRef}
+                    />
+                )}
 
-                    {error && <div className="suggestion-status error">{error}</div>}
+                {error && <Alert severity="error">{error}</Alert>}
 
-                    <div className="suggestion-actions">
-                        <button type="submit" className="suggestion-submit-btn" disabled={!canSubmit}>
-                            {busy === "submitting" ? "Submitting…" : "Submit Suggestion"}
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
+                <Box>
+                    <Button
+                        type="submit"
+                        variant="contained"
+                        size="large"
+                        loading={busy === "submitting"}
+                        loadingPosition="start"
+                        disabled={!canSubmit}
+                    >
+                        {busy === "submitting" ? "Submitting…" : "Submit Suggestion"}
+                    </Button>
+                </Box>
+            </Stack>
+        </Page>
     );
 }
